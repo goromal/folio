@@ -20,6 +20,7 @@ function setupTerminal() {
     clearSelection: vi.fn(),
     focus: vi.fn(),
     getSelection: vi.fn(() => 'selected output'),
+    input: vi.fn(),
     paste: vi.fn(),
     select: vi.fn(),
   };
@@ -142,5 +143,36 @@ test('opens the latest URL, joining tmux rows that split it at the edge', () => 
 
   term.buffer.active = { length: 0, viewportY: 0, getLine: () => undefined };
   expect(controls.openUrl()).toBe('No URL');
+  cleanup();
+});
+
+function touch(doc: Document, type: string, y: number | null, timeStamp: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const touches = y === null ? [] : [{ clientX: 10, clientY: y }];
+  Object.defineProperty(event, 'touches', { value: touches });
+  Object.defineProperty(event, 'changedTouches', { value: touches });
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  doc.body.dispatchEvent(event);
+  return event;
+}
+
+test('touch-drag scrolls with tmux Ctrl+wheel events, never keystrokes', () => {
+  const { iframe, cleanup, helper, term } = setupTerminal();
+  const keys = recordKeys(helper);
+  const doc = iframe.contentDocument!;
+  const up = '\x1b[<80;1;1M';
+  const down = '\x1b[<81;1;1M';
+
+  // No .xterm-screen in the fake, so one line is the 16px fallback.
+  touch(doc, 'touchstart', 100, 0);
+  const move = touch(doc, 'touchmove', 140, 400);
+  expect(move.defaultPrevented).toBe(true);
+  expect(term.input).toHaveBeenLastCalledWith(up.repeat(2), false);
+  touch(doc, 'touchmove', 52, 800); // -88px plus the 8px carried over
+  expect(term.input).toHaveBeenLastCalledWith(down.repeat(5), false);
+  touch(doc, 'touchend', null, 1200);
+
+  expect(term.input).toHaveBeenCalledTimes(2);
+  expect(keys).toEqual([]);
   cleanup();
 });

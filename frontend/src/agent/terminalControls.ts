@@ -14,6 +14,7 @@ type Terminal = {
   clearSelection(): void;
   focus(): void;
   getSelection(): string;
+  input?(data: string, wasUserInput?: boolean): void;
   paste(text: string): void;
   select(column: number, row: number, length: number): void;
 };
@@ -33,20 +34,18 @@ export type TerminalControls = {
 
 export type Modifiers = { ctrl: boolean; shift: boolean };
 
-// Controls and touch gestures for the same-origin ttyd iframe. This mirrors the
-// Agent UI terminal wrapper: touch-drag normally scrolls tmux history, while
-// Select changes the next drag into an xterm selection.
+// Controls and touch gestures for the same-origin ttyd iframe: touch-drag
+// scrolls tmux history, while Select changes the next drag into an xterm
+// selection. This is the TypeScript mirror of flasks shared/agent_terminal.js
+// (used by Agent UI, Assistant and Budget); port any behavior change there too.
 export function installTerminalControls(
   iframe: HTMLIFrameElement,
   onSelectingChange: (selecting: boolean) => void,
   onModifiersChange: (modifiers: Modifiers) => void = () => {},
 ): { controls: TerminalControls; cleanup: () => void } {
-  const STEP = 12;
   let selecting = false;
   let selectionStart: { column: number; row: number } | null = null;
   let scrollY: number | null = null;
-  let scrollMode = false;
-  let scrollOffset = 0;
   let doc: Document | null = null;
   let ctrlArmed = false;
   let shiftArmed = false;
@@ -203,49 +202,85 @@ export function installTerminalControls(
     if (ending) setSelecting(false);
   }
 
-  function enterCopyMode(): void {
-    sendKey('b', 66, true);
-    sendKey('[', 219);
+  // Touch scrollback sends tmux Ctrl+wheel mouse events (bindings in the
+  // companion tmux config). tmux owns the copy-mode state -- wheel-up enters
+  // it, scrolling back to the bottom leaves it, a wheel-down on the live pane
+  // is dropped -- so a drag can never leak arrow keys to the agent as
+  // prompt-history navigation. One event per line, one line per cell height,
+  // so the text tracks the finger; a flick keeps coasting with momentum.
+  const SCROLL_FRICTION = 0.997; // velocity kept per millisecond of coasting
+  const SCROLL_MIN_VELOCITY = 0.05; // px/ms below which coasting stops
+  let scrollRemainder = 0;
+  let scrollSamples: { y: number; t: number }[] = [];
+  let momentumFrame: number | null = null;
+
+  function lineHeight(term: Terminal): number {
+    const screen = term.element?.querySelector('.xterm-screen');
+    const height = screen ? screen.getBoundingClientRect().height / term.rows : 0;
+    return Math.max(8, height || 16);
   }
-  function exitCopyMode(): void {
-    sendKey('q', 81);
+  // px > 0 (finger moving down) scrolls up into history.
+  function scrollPixels(px: number): void {
+    const term = terminal();
+    if (!term?.input) return;
+    scrollRemainder += px;
+    const step = lineHeight(term);
+    const lines = Math.trunc(scrollRemainder / step);
+    if (!lines) return;
+    scrollRemainder -= lines * step;
+    const seq = `\x1b[<${lines > 0 ? 80 : 81};1;1M`;
+    term.input(seq.repeat(Math.min(Math.abs(lines), 200)), false);
   }
-  function scrollLine(up: boolean): void {
-    if (up) {
-      if (!scrollMode) {
-        enterCopyMode();
-        scrollMode = true;
-        scrollOffset = 0;
+  function stopMomentum(): void {
+    if (momentumFrame !== null) iframe.contentWindow?.cancelAnimationFrame(momentumFrame);
+    momentumFrame = null;
+  }
+  function startMomentum(initialVelocity: number): void {
+    const view = iframe.contentWindow;
+    if (!view) return;
+    let velocity = initialVelocity;
+    let last = view.performance.now();
+    const frame = (now: number): void => {
+      const dt = Math.min(now - last, 50);
+      last = now;
+      velocity *= Math.pow(SCROLL_FRICTION, dt);
+      if (Math.abs(velocity) < SCROLL_MIN_VELOCITY) {
+        momentumFrame = null;
+        return;
       }
-      sendKey('ArrowUp', 38);
-      scrollOffset += 1;
-    } else if (scrollMode) {
-      sendKey('ArrowDown', 40);
-      scrollOffset -= 1;
-      if (scrollOffset <= 0) {
-        exitCopyMode();
-        scrollMode = false;
-        scrollOffset = 0;
-      }
-    }
+      scrollPixels(velocity * dt);
+      momentumFrame = view.requestAnimationFrame(frame);
+    };
+    momentumFrame = view.requestAnimationFrame(frame);
   }
 
   function startScrollTouch(event: TouchEvent): void {
+    stopMomentum();
+    scrollRemainder = 0;
+    scrollSamples = [];
     scrollY = event.touches.length === 1 ? event.touches[0].clientY : null;
   }
   function handleScrollTouch(event: TouchEvent): void {
     if (scrollY === null || event.touches.length !== 1) return;
     const y = event.touches[0].clientY;
-    let delta = y - scrollY;
-    let steps = 0;
-    while (delta >= STEP) { delta -= STEP; steps += 1; }
-    while (delta <= -STEP) { delta += STEP; steps -= 1; }
-    if (steps === 0) return;
-    scrollY = y - delta;
-    if (steps < 0 && !scrollMode) return;
+    const now = event.timeStamp;
+    scrollSamples.push({ y, t: now });
+    while (scrollSamples.length && now - scrollSamples[0].t > 100) scrollSamples.shift();
+    scrollPixels(y - scrollY);
+    scrollY = y;
     event.preventDefault();
     event.stopImmediatePropagation();
-    for (let i = 0; i < Math.abs(steps); i += 1) scrollLine(steps > 0);
+  }
+  function endScrollTouch(): void {
+    if (scrollY !== null && scrollSamples.length > 1) {
+      const first = scrollSamples[0];
+      const last = scrollSamples[scrollSamples.length - 1];
+      const dt = last.t - first.t;
+      const velocity = dt > 0 ? (last.y - first.y) / dt : 0;
+      if (Math.abs(velocity) > 0.3) startMomentum(velocity);
+    }
+    scrollY = null;
+    scrollSamples = [];
   }
 
   function onStart(event: TouchEvent): void {
@@ -258,15 +293,16 @@ export function installTerminalControls(
   }
   function onEnd(event: TouchEvent): void {
     if (selecting) handleSelectionTouch(event, true);
-    else scrollY = null;
+    else endScrollTouch();
   }
   function onCancel(): void {
     if (selecting) setSelecting(false);
-    else scrollY = null;
+    else endScrollTouch();
   }
 
   const COMPOSITION_EVENTS = ['compositionstart', 'compositionupdate', 'compositionend'];
   function detach(): void {
+    stopMomentum();
     if (!doc) return;
     doc.removeEventListener('touchstart', onStart as EventListener, true);
     doc.removeEventListener('touchmove', onMove as EventListener, true);
