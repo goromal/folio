@@ -34,9 +34,10 @@ export type TerminalControls = {
 
 export type Modifiers = { ctrl: boolean; shift: boolean };
 
-// Controls and touch gestures for the same-origin ttyd iframe. This mirrors the
-// Agent UI terminal wrapper: touch-drag normally scrolls tmux history, while
-// Select changes the next drag into an xterm selection.
+// Controls and touch gestures for the same-origin ttyd iframe: touch-drag
+// scrolls tmux history, while Select changes the next drag into an xterm
+// selection. This is the TypeScript mirror of flasks shared/agent_terminal.js
+// (used by Agent UI, Assistant and Budget); port any behavior change there too.
 export function installTerminalControls(
   iframe: HTMLIFrameElement,
   onSelectingChange: (selecting: boolean) => void,
