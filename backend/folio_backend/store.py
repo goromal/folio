@@ -137,6 +137,13 @@ def get_last_position(conn):
         "SELECT * FROM reading_position ORDER BY updated_at DESC LIMIT 1").fetchone()
 
 
+def record_reading_activity(conn, book_id, seconds):
+    conn.execute(
+        "INSERT INTO reading_activity (book_id, seconds, created_at) VALUES (?,?,?)",
+        (book_id, seconds, _now()))
+    conn.commit()
+
+
 # ---- library: books + shelves --------------------------------------------
 def list_books(conn, book_id=None):
     """Books with their shelf memberships and last-read time (for library sorts)."""

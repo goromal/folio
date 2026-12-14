@@ -43,6 +43,17 @@ class PositionApiTest(unittest.TestCase):
         last = self.client.get("/position").json()
         self.assertEqual(last["book_id"], self.bid)
 
+    def test_reading_activity_records_only_bounded_turns(self):
+        path = f"/books/{self.bid}/reading-activity"
+        self.assertEqual(self.client.post(path, json={"seconds": 60}).status_code, 204)
+        self.assertEqual(self.client.post(path, json={"seconds": 121}).status_code, 422)
+        self.assertEqual(self.client.post(path, json={"seconds": 14}).status_code, 422)
+        self.assertEqual(self.client.post("/books/999999/reading-activity",
+                                          json={"seconds": 60}).status_code, 404)
+        from folio_backend.db import connect
+        with connect(self.client.app.state.db_path) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM reading_activity").fetchone()[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

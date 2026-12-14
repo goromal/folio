@@ -135,6 +135,8 @@ export const api = {
   getLastPosition: () => req<Position | null>('/position'),
   savePosition: (bookId: number, body: { chapter_id: number | null; block_id: number | null }) =>
     req<Position>(`/books/${bookId}/position`, jsonInit('PUT', body)),
+  recordReading: (bookId: number, seconds: number) =>
+    req<void>(`/books/${bookId}/reading-activity`, jsonInit('POST', { seconds })),
   getLease: () => req<LeaseState>('/lease'),
   acquireLease: () => req<{ held: boolean; holder: string | null }>('/lease/acquire', { method: 'POST' }),
   releaseLease: (discard = false) =>

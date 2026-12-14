@@ -490,6 +490,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/books/{book_id}/reading-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Reading Activity Ep */
+        post: operations["record_reading_activity_ep_books__book_id__reading_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lease": {
         parameters: {
             query?: never;
@@ -685,6 +702,11 @@ export interface components {
             block_id?: number | null;
             /** Updated At */
             updated_at: string;
+        };
+        /** ReadingActivityIn */
+        ReadingActivityIn: {
+            /** Seconds */
+            seconds: number;
         };
         /** SearchHit */
         SearchHit: {
@@ -1907,6 +1929,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    record_reading_activity_ep_books__book_id__reading_activity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingActivityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

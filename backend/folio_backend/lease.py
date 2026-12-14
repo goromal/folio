@@ -149,8 +149,9 @@ def _write_allowed_path(path):
     for p in _ALWAYS_ALLOWED_PREFIXES:
         if path == p or path.startswith(p + "/"):
             return True
-    # saving the reading position: PUT /books/<id>/position
-    return path.startswith("/books/") and path.endswith("/position")
+    # Reading metadata is writable even when this machine does not hold the
+    # annotation lease.
+    return path.startswith("/books/") and path.endswith(("/position", "/reading-activity"))
 
 
 class LeaseEnforcementMiddleware:

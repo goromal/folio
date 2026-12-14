@@ -13,7 +13,7 @@ Env vars: `FOLIO_DB` (default `/var/lib/folio/folio.db`), `FOLIO_HOST`
 
 ## Test
 
-    nix-shell -p 'python313.withPackages(ps: with ps; [ fastapi uvicorn ebooklib beautifulsoup4 pydantic httpx python-multipart ])' \
+    nix-shell -p 'python313.withPackages(ps: with ps; [ fastapi uvicorn ebooklib beautifulsoup4 pydantic httpx python-multipart werkzeug websockets ])' \
       --run 'cd backend && python -m unittest discover -s tests -v'
 
 ## API surface
@@ -26,3 +26,10 @@ Env vars: `FOLIO_DB` (default `/var/lib/folio/folio.db`), `FOLIO_HOST`
 - `POST /passages/{id}/highlights` · `POST /notes` · `PUT /notes/{id}` · `POST /passages/{id}/tags`
 - `POST/GET /passages/{id}/links`
 - `POST /summaries` · `GET /summaries?scope=&scope_id=`
+- `POST /books/{id}/reading-activity` (visible seconds before a user page turn, 15–120)
+
+`folio-reading-report --db-path /var/lib/folio/folio.db --report-date YYYY-MM-DD`
+prints `partial` after at least five page turns and ten credited minutes on that
+local day, otherwise `none`. ATS checks the previous seven days at 05:00 so a
+spoke's activity can arrive after its database syncs back to the hub. No activity
+is inferred from opening a book, restoring a position, or agent navigation.

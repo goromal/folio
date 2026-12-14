@@ -17,7 +17,7 @@ from folio_backend.db import connect, init_db
 from folio_backend.models import (
     BookOut, ChapterOut, BlockOut, SearchHit,
     PassageIn, PassageOut, HighlightIn, NoteIn, NoteUpdate, TagIn,
-    LinkIn, SummaryIn, SummaryUpdate, FocusIn, PositionIn, PositionOut, LeaseHolderIn,
+    LinkIn, SummaryIn, SummaryUpdate, FocusIn, PositionIn, PositionOut, ReadingActivityIn, LeaseHolderIn,
     ShelfIn, ShelfOut, BookShelvesIn,
 )
 from folio_backend.view import ViewState, focus_event_stream, ChangeBroadcastMiddleware
@@ -382,6 +382,15 @@ def create_app(db_path, static_dir=None):
     def get_last_position_ep(conn=Depends(db)):
         row = store.get_last_position(conn)
         return dict(row) if row else None
+
+    @app.post("/books/{book_id}/reading-activity", status_code=204)
+    def record_reading_activity_ep(book_id: int, activity: ReadingActivityIn, conn=Depends(db)):
+        if not 15 <= activity.seconds <= 120:
+            raise HTTPException(422, "reading time must be between 15 and 120 seconds")
+        try:
+            store.record_reading_activity(conn, book_id, activity.seconds)
+        except sqlite3.IntegrityError:
+            raise HTTPException(404, "book not found")
 
     # ---- hub role: lock server + DB transfer (only when FOLIO_IS_HUB) ----
     if is_hub:
