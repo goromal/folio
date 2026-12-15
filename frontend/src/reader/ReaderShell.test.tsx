@@ -37,6 +37,7 @@ vi.mock('../api/client', () => ({
     getPosition: vi.fn(() => Promise.resolve(null)),
     getLastPosition: vi.fn(() => Promise.resolve(null)),
     savePosition: vi.fn(() => Promise.resolve()),
+    recordReading: vi.fn(() => Promise.resolve()),
   },
   subscribeEvents: vi.fn(() => () => {}),
 }));
@@ -79,6 +80,20 @@ test('loads TOC, blocks, and passages', async () => {
   expect(await screen.findByText('Chapter One')).toBeInTheDocument();
   expect(await screen.findByText('First chapter.')).toBeInTheDocument();
   await waitFor(() => expect(api.listPassages).toHaveBeenCalledWith(7));
+});
+
+test('records visible reading time on a user page turn', async () => {
+  let now = 1000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    renderReader();
+    await screen.findByText('First chapter.');
+    now += 60_000;
+    await userEvent.click(screen.getByRole('button', { name: 'test-page-turn' }));
+    await waitFor(() => expect(api.recordReading).toHaveBeenCalledWith(7, 60));
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test('switching chapters loads new blocks', async () => {

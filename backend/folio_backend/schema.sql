@@ -105,6 +105,16 @@ CREATE TABLE IF NOT EXISTS reading_position (
     updated_at TEXT NOT NULL
 );
 
+-- One row per user page turn. Seconds are the visible time on the preceding
+-- page, capped by the client and server so an idle reader cannot earn credit.
+CREATE TABLE IF NOT EXISTS reading_activity (
+    id          INTEGER PRIMARY KEY,
+    book_id     INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    seconds     INTEGER NOT NULL CHECK (seconds BETWEEN 15 AND 120),
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reading_activity_time ON reading_activity(created_at);
+
 -- Library shelves: user-named, many-to-many with books (a book may sit on
 -- several shelves, like Google Play Books). Purely organizational.
 CREATE TABLE IF NOT EXISTS shelves (

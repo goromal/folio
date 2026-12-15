@@ -95,5 +95,5 @@ class ChangeBroadcastMiddleware:
         if (scope["method"] in ("POST", "PUT", "DELETE")
                 and 200 <= status["code"] < 300
                 and not scope["path"].startswith("/view/")
-                and not scope["path"].endswith("/position")):
+                and not scope["path"].endswith(("/position", "/reading-activity"))):
             await self.view.publish_change()
