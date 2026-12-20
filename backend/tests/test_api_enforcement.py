@@ -43,6 +43,8 @@ class EnforcementTest(unittest.TestCase):
         c = _client({"FOLIO_MACHINE": "dell", "FOLIO_HUB_HOST": "ats.local"})
         self.assertNotEqual(
             c.put("/books/1/position", json={"chapter_id": None, "block_id": None}).status_code, 423)
+        self.assertNotEqual(
+            c.post("/books/1/reading-activity", json={"seconds": 60}).status_code, 423)
 
     def test_lease_endpoints_allowed_without_lease(self):
         c = _client({"FOLIO_MACHINE": "ats", "FOLIO_IS_HUB": "true"})

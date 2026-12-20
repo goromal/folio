@@ -1410,6 +1410,48 @@
         }
       }
     },
+    "/books/{book_id}/reading-activity": {
+      "post": {
+        "summary": "Record Reading Activity Ep",
+        "operationId": "record_reading_activity_ep_books__book_id__reading_activity_post",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingActivityIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lease": {
       "get": {
         "summary": "Lease Status",
@@ -1915,6 +1957,19 @@
           "updated_at"
         ],
         "title": "PositionOut"
+      },
+      "ReadingActivityIn": {
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seconds"
+        ],
+        "title": "ReadingActivityIn"
       },
       "SearchHit": {
         "properties": {

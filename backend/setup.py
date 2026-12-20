@@ -11,5 +11,8 @@ setup(
         "ebooklib", "beautifulsoup4", "python-multipart", "httpx", "werkzeug",
         "websockets",
     ],
-    entry_points={"console_scripts": ["folio-backend = folio_backend.main:run"]},
+    entry_points={"console_scripts": [
+        "folio-backend = folio_backend.main:run",
+        "folio-reading-report = folio_backend.reading_report:main",
+    ]},
 )

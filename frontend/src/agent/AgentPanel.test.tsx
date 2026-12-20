@@ -79,6 +79,21 @@ test('close session kills it and returns to the picker', async () => {
   expect(await screen.findByText('Start an agent session')).toBeInTheDocument();
 });
 
+test('failed close keeps the session open and shows an error', async () => {
+  mock(agentApi.authCheck).mockResolvedValue(true);
+  mock(agentApi.listSessions).mockResolvedValue([
+    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0 },
+  ]);
+  mock(agentApi.kill).mockRejectedValue(new Error('server error'));
+  render(<AgentPanel active />);
+  await screen.findByTitle('Agent terminal');
+  await userEvent.click(screen.getByRole('button', { name: 'Close session' }));
+  expect(await screen.findByText('Could not close session. Please try again.')).toBeInTheDocument();
+  expect(screen.getByTitle('Agent terminal')).toBeInTheDocument();
+  expect(localStorage.getItem('folio.agentSession')).toBe('folio-agent--claude--0123abcd');
+  expect(screen.getByRole('button', { name: 'Close session' })).toBeEnabled();
+});
+
 test('an open session renders the composer between the terminal and the key bar', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue([

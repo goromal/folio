@@ -117,5 +117,9 @@ class PositionOut(BaseModel):
     updated_at: str
 
 
+class ReadingActivityIn(BaseModel):
+    seconds: int
+
+
 class LeaseHolderIn(BaseModel):
     holder: str

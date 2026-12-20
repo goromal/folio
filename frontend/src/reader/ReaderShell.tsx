@@ -45,6 +45,7 @@ export function ReaderShell() {
   const restoredRef = useRef(false);            // suppress saves until restore applied
   const userChapterNav = useRef(false);         // a TOC-selected chapter saves; a restore/agent jump does not
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const pageStartedAt = useRef<number | null>(null);
 
   const savePosition = useCallback((blockId: number | null) => {
     if (blockId == null || !restoredRef.current) return; // no block, or restore not yet applied
@@ -55,6 +56,28 @@ export function ReaderShell() {
   }, [id, activeChapter]);
 
   useEffect(() => () => clearTimeout(saveTimer.current), []);
+
+  // Count time only while a page is visible. A page turn is the evidence of
+  // reading; cap each page at two minutes so an idle tab cannot accrue hours.
+  useEffect(() => {
+    pageStartedAt.current = blocks.length && !document.hidden ? Date.now() : null;
+  }, [id, activeChapter, blocks]);
+  useEffect(() => {
+    const onVisibility = () => {
+      pageStartedAt.current = document.hidden ? null : Date.now();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  const onPageTurn = useCallback((blockId: number | null) => {
+    savePosition(blockId);
+    const started = pageStartedAt.current;
+    pageStartedAt.current = document.hidden ? null : Date.now();
+    if (blockId == null || started == null || !restoredRef.current || document.hidden) return;
+    const seconds = Math.min(120, Math.floor((Date.now() - started) / 1000));
+    if (seconds >= 15) void api.recordReading(id, seconds).catch(() => {});
+  }, [id, savePosition]);
 
   // Live events: focus drives view-follow; 'changed' re-fetches passages so agent
   // (MCP) edits show up without a manual refresh (debounced to coalesce bursts).
@@ -296,7 +319,7 @@ export function ReaderShell() {
           <Paginator
             ref={paginatorRef}
             resetKey={activeChapter}
-            onPageBlock={savePosition}
+            onPageBlock={onPageTurn}
             fontSize={fontSize}
           >
             <BlockList blocks={blocks} flashBlockId={flashBlock} />

@@ -187,17 +187,14 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
   const onClose = async () => {
     if (busy) return;
     setBusy(true);
+    setError('');
     try {
-      if (session) {
-        try {
-          await agentApi.kill(session, csrf);
-        } catch {
-          /* fall through to picker regardless */
-        }
-      }
+      if (session) await agentApi.kill(session, csrf);
       clearStored();
       setSession(null);
       setPhase('picker');
+    } catch {
+      setError('Could not close session. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -241,6 +238,7 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
             <span className={styles.name}>{session}</span>
             <button type="button" disabled={busy} onClick={onClose}>Close session</button>
           </div>
+          {error && <p className={styles.error}>{error}</p>}
           <iframe
             ref={frameRef}
             className={styles.frame}

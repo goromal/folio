@@ -116,7 +116,7 @@ class AgentSessions:
         if not match or match.group("agent") not in self.agents:
             raise ValueError("invalid session name")
         subprocess.run(
-            self._base() + ["kill-session", "-t", name], check=False, timeout=10
+            self._base() + ["kill-session", "-t", name], check=True, timeout=10
         )
         forget_restore_record(self.socket, name)
         workdir = self._workdir(match.group("id"))
