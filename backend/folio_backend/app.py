@@ -18,7 +18,7 @@ from folio_backend.models import (
     BookOut, ChapterOut, BlockOut, SearchHit,
     PassageIn, PassageOut, HighlightIn, NoteIn, NoteUpdate, TagIn,
     LinkIn, SummaryIn, SummaryUpdate, FocusIn, PositionIn, PositionOut, ReadingActivityIn, LeaseHolderIn,
-    ShelfIn, ShelfOut, BookShelvesIn,
+    ShelfIn, ShelfOut, BookShelvesIn, DeletionImpactOut,
 )
 from folio_backend.view import ViewState, focus_event_stream, ChangeBroadcastMiddleware
 
@@ -281,9 +281,30 @@ def create_app(db_path, static_dir=None):
         return [dict(r) for r in rows]
 
     # ---- deletes ----
+    def _deletion_impact(book_id, conn):
+        impact = store.book_deletion_impact(conn, book_id)
+        if impact is None:
+            raise HTTPException(404, "no such book")
+        return impact
+
+    @app.get("/books/{book_id}/deletion-impact", response_model=DeletionImpactOut)
+    def book_deletion_impact_ep(book_id: int, conn=Depends(db)):
+        return _deletion_impact(book_id, conn)
+
     @app.delete("/books/{book_id}", status_code=204)
-    def delete_book_ep(book_id: int, conn=Depends(db)):
-        store.delete_book(conn, book_id)
+    def delete_book_ep(book_id: int, confirm_title: str | None = None, conn=Depends(db)):
+        impact = _deletion_impact(book_id, conn)
+        if confirm_title != impact["title"]:
+            raise HTTPException(428, detail={
+                "message": (
+                    "Not deleted. Deleting a book is permanent and destroys the "
+                    "annotations counted here. If you are an agent, STOP: show the user "
+                    "this title and these counts, and continue only if they explicitly "
+                    "approve deleting this specific book. Then repeat the request with "
+                    "confirm_title set to the book's exact title."),
+                "would_delete": impact,
+            })
+        store.delete_book(conn, book_id, confirm_title)
 
     @app.delete("/passages/{passage_id}", status_code=204)
     def delete_passage_ep(passage_id: int, conn=Depends(db)):

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type Book, type Shelf } from '../api/client';
 import { UploadDropzone } from './UploadDropzone';
 import { ShelfPicker } from './ShelfPicker';
+import { DeleteBookDialog } from './DeleteBookDialog';
 import { SORT_LABELS, groupByLetter, matchesQuery, sortBooks, type SortMode } from './librarySort';
 import styles from './LibraryScreen.module.css';
 
@@ -37,6 +38,7 @@ export function LibraryScreen() {
   const [newShelf, setNewShelf] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState<Book | null>(null);
 
   useEffect(() => {
     void api.getLastPosition().then((p) => setLastBookId(p?.book_id ?? null)).catch(() => {});
@@ -137,8 +139,8 @@ export function LibraryScreen() {
         type="button"
         className={styles.iconBtn}
         aria-label={`Delete ${b.title}`}
-        title="Delete book"
-        onClick={() => void run(() => api.deleteBook(b.id))}
+        title="Delete book…"
+        onClick={() => setDeleting(b)}
       >
         ×
       </button>
@@ -312,6 +314,14 @@ export function LibraryScreen() {
           )}
         </section>
       ))}
+
+      {deleting && (
+        <DeleteBookDialog
+          book={deleting}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => { setDeleting(null); void refresh(); }}
+        />
+      )}
     </main>
   );
 }

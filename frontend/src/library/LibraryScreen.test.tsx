@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LibraryScreen } from './LibraryScreen';
+import { titleMatches } from './DeleteBookDialog';
 import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
-    listBooks: vi.fn(), deleteBook: vi.fn(), getLastPosition: vi.fn(),
+    listBooks: vi.fn(), deleteBook: vi.fn(), getDeletionImpact: vi.fn(), getLastPosition: vi.fn(),
     listShelves: vi.fn(), createShelf: vi.fn(), renameShelf: vi.fn(),
     deleteShelf: vi.fn(), setBookShelves: vi.fn(),
   },
@@ -31,6 +32,9 @@ beforeEach(() => {
   mocked(api.deleteShelf).mockResolvedValue(undefined);
   mocked(api.renameShelf).mockResolvedValue({});
   (api.deleteBook as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+  mocked(api.getDeletionImpact).mockResolvedValue({
+    id: 1, title: 'Critique', author: null, passages: 2, highlights: 2, notes: 1, tags: 0,
+  });
   (api.getLastPosition as ReturnType<typeof vi.fn>).mockResolvedValue(null);
 });
 afterEach(() => vi.clearAllMocks());
@@ -51,20 +55,61 @@ test('links each book to its reader route', async () => {
   expect(link).toHaveAttribute('href', '/book/1');
 });
 
-test('delete calls api and refreshes', async () => {
+async function openDelete(title: string) {
+  renderLib();
+  await screen.findByText(title);
+  await userEvent.click(screen.getByRole('button', { name: `Delete ${title}` }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Delete book' }));
+  await dialog.findByText(/2 highlights, 1 note and 0 tags/);
+  return dialog;
+}
+
+test('delete requires typing the title, then calls api and refreshes', async () => {
+  const dialog = await openDelete('Critique');
+  const submit = dialog.getByRole('button', { name: 'Delete book' });
+  expect(submit).toBeDisabled();
+  await userEvent.type(dialog.getByRole('textbox'), 'Critiqu{Enter}');
+  expect(submit).toBeDisabled();
+  expect(api.deleteBook).not.toHaveBeenCalled();
+  await userEvent.type(dialog.getByRole('textbox'), '{Backspace}ue');
+  await userEvent.click(submit);
+  expect(api.deleteBook).toHaveBeenCalledWith(1, 'Critique');
+  await waitFor(() => expect(api.listBooks).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('cancelling the delete dialog deletes nothing', async () => {
+  const dialog = await openDelete('Critique');
+  await userEvent.type(dialog.getByRole('textbox'), 'Critique');
+  await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.deleteBook).not.toHaveBeenCalled();
+});
+
+test('delete stays blocked when the impact cannot be loaded', async () => {
+  mocked(api.getDeletionImpact).mockRejectedValue(new Error('impact boom'));
   renderLib();
   await screen.findByText('Critique');
   await userEvent.click(screen.getByRole('button', { name: 'Delete Critique' }));
-  expect(api.deleteBook).toHaveBeenCalledWith(1);
-  await waitFor(() => expect(api.listBooks).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/impact boom/);
+  await userEvent.type(screen.getByRole('textbox', { name: /title to confirm/ }), 'Critique');
+  expect(screen.getByRole('button', { name: 'Delete book' })).toBeDisabled();
 });
 
 test('surfaces an alert when delete fails', async () => {
-  (api.deleteBook as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('del boom'));
-  renderLib();
-  await screen.findByText('Critique');
-  await userEvent.click(screen.getByRole('button', { name: 'Delete Critique' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/del boom/);
+  mocked(api.deleteBook).mockRejectedValue(new Error('del boom'));
+  const dialog = await openDelete('Critique');
+  await userEvent.type(dialog.getByRole('textbox'), 'Critique');
+  await userEvent.click(dialog.getByRole('button', { name: 'Delete book' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent(/del boom/);
+});
+
+test('titleMatches ignores case and untypeable punctuation, not words', () => {
+  expect(titleMatches("breakneck: china's quest", 'Breakneck: China\u0092s Quest')).toBe(true);
+  expect(titleMatches('Whats Our Problem', 'What’s Our Problem?')).toBe(true);
+  expect(titleMatches('Breakneck', 'Breakneck: China\u0092s Quest')).toBe(false);
+  expect(titleMatches('', '???')).toBe(false);
+  expect(titleMatches('???', '???')).toBe(true);
 });
 
 test('shows Continue reading when a last position exists', async () => {

@@ -199,9 +199,33 @@ def set_book_shelves(conn, book_id, shelf_ids):
 
 
 # ---- deletes --------------------------------------------------------------
-def delete_book(conn, book_id):
-    conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
-    conn.commit()
+def book_deletion_impact(conn, book_id):
+    book = conn.execute(
+        "SELECT id, title, author FROM books WHERE id = ?", (book_id,)).fetchone()
+    if book is None:
+        return None
+
+    def count(sql):
+        return conn.execute(sql, {"book": book_id}).fetchone()[0]
+
+    in_book = "passage_id IN (SELECT id FROM passages WHERE book_id = :book)"
+    return {
+        **dict(book),
+        "passages": count("SELECT COUNT(*) FROM passages WHERE book_id = :book"),
+        "highlights": count(f"SELECT COUNT(*) FROM highlights WHERE {in_book}"),
+        "notes": count(
+            f"SELECT COUNT(*) FROM notes WHERE book_id = :book OR {in_book} "
+            "OR chapter_id IN (SELECT id FROM chapters WHERE book_id = :book)"),
+        "tags": count(f"SELECT COUNT(*) FROM passage_tags WHERE {in_book}"),
+    }
+
+
+def delete_book(conn, book_id, confirm_title):
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO book_delete_confirmations (book_id, title) "
+            "VALUES (?, ?)", (book_id, confirm_title))
+        conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
 
 
 def delete_passage(conn, passage_id):

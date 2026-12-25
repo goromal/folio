@@ -23,6 +23,10 @@ class ProtocolTest(unittest.TestCase):
         for t in resp["result"]["tools"]:
             self.assertIn("inputSchema", t)
 
+    def test_no_book_deletion_tool(self):
+        self.assertFalse([t["name"] for t in srv.TOOLS
+                          if "delete" in t["name"] and "book" in t["name"]])
+
     def test_initialize(self):
         resp = srv.handle_request(FakeFolioClient(),
                                   {"jsonrpc": "2.0", "id": 1, "method": "initialize"})

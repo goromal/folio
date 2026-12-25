@@ -66,7 +66,9 @@ class PositionStoreTest(unittest.TestCase):
     def test_delete_book_cascades_position(self):
         bid, cid, blk = _seed_book(self.conn)
         store.save_position(self.conn, bid, cid, blk)
-        store.delete_book(self.conn, bid)
+        title = self.conn.execute(
+            "SELECT title FROM books WHERE id = ?", (bid,)).fetchone()["title"]
+        store.delete_book(self.conn, bid, title)
         self.assertIsNone(store.get_position(self.conn, bid))
 
 

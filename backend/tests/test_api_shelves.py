@@ -81,7 +81,10 @@ class ShelvesApiTest(unittest.TestCase):
     def test_delete_book_drops_memberships(self):
         a = self._shelf("A")
         self.client.put(f"/books/{self.book_id}/shelves", json={"shelf_ids": [a["id"]]})
-        self.client.delete(f"/books/{self.book_id}")
+        title = next(b["title"] for b in self.client.get("/books").json()
+                     if b["id"] == self.book_id)
+        r = self.client.delete(f"/books/{self.book_id}", params={"confirm_title": title})
+        self.assertEqual(r.status_code, 204)
         self.assertEqual(self.client.get("/shelves").json()[0]["book_count"], 0)
 
 

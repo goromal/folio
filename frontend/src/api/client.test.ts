@@ -19,10 +19,10 @@ test('listBooks GETs /books', async () => {
   expect(books[0].title).toBe('A');
 });
 
-test('deleteBook DELETEs and resolves undefined on 204', async () => {
+test('deleteBook DELETEs with the confirmed title and resolves undefined on 204', async () => {
   const f = mockFetch(204, undefined);
-  const res = await api.deleteBook(3);
-  expect(f).toHaveBeenCalledWith('/books/3', { method: 'DELETE' });
+  const res = await api.deleteBook(3, 'Q&A: 100%');
+  expect(f).toHaveBeenCalledWith('/books/3?confirm_title=Q%26A%3A%20100%25', { method: 'DELETE' });
   expect(res).toBeUndefined();
 });
 

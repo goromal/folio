@@ -123,3 +123,13 @@ class ReadingActivityIn(BaseModel):
 
 class LeaseHolderIn(BaseModel):
     holder: str
+
+
+class DeletionImpactOut(BaseModel):
+    id: int
+    title: str
+    author: str | None = None
+    passages: int
+    highlights: int
+    notes: int
+    tags: int

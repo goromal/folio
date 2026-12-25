@@ -1121,6 +1121,45 @@
         }
       }
     },
+    "/books/{book_id}/deletion-impact": {
+      "get": {
+        "summary": "Book Deletion Impact Ep",
+        "operationId": "book_deletion_impact_ep_books__book_id__deletion_impact_get",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionImpactOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/books/{book_id}": {
       "delete": {
         "summary": "Delete Book Ep",
@@ -1133,6 +1172,22 @@
             "schema": {
               "type": "integer",
               "title": "Book Id"
+            }
+          },
+          {
+            "name": "confirm_title",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirm Title"
             }
           }
         ],
@@ -1698,6 +1753,55 @@
           "order_idx"
         ],
         "title": "ChapterOut"
+      },
+      "DeletionImpactOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "passages": {
+            "type": "integer",
+            "title": "Passages"
+          },
+          "highlights": {
+            "type": "integer",
+            "title": "Highlights"
+          },
+          "notes": {
+            "type": "integer",
+            "title": "Notes"
+          },
+          "tags": {
+            "type": "integer",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "passages",
+          "highlights",
+          "notes",
+          "tags"
+        ],
+        "title": "DeletionImpactOut"
       },
       "FocusIn": {
         "properties": {

@@ -8,6 +8,21 @@ CREATE TABLE IF NOT EXISTS books (
     created_at   TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS book_delete_confirmations (
+    book_id INTEGER PRIMARY KEY,
+    title   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS books_delete_guard BEFORE DELETE ON books
+WHEN NOT EXISTS (
+    SELECT 1 FROM book_delete_confirmations
+    WHERE book_id = old.id AND title = old.title
+) BEGIN
+  SELECT RAISE(ABORT, 'book deletion is not confirmed: get the owner''s explicit approval, then use DELETE /books/{id}?confirm_title=<exact title>');
+END;
+CREATE TRIGGER IF NOT EXISTS books_delete_confirmation_used AFTER DELETE ON books BEGIN
+  DELETE FROM book_delete_confirmations WHERE book_id = old.id;
+END;
+
 CREATE TABLE IF NOT EXISTS chapters (
     id         INTEGER PRIMARY KEY,
     book_id    INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
