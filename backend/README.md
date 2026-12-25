@@ -33,3 +33,8 @@ prints `partial` after at least five page turns and ten credited minutes on that
 local day, otherwise `none`. ATS checks the previous seven days at 05:00 so a
 spoke's activity can arrive after its database syncs back to the hub. No activity
 is inferred from opening a book, restoring a position, or agent navigation.
+
+With `--shelf NAME` it instead prints `full` if any book on that shelf had a page
+turn, saved position change, new passage, or new note that day, otherwise `none`.
+Passages and notes count whether they came from the reader or the agent. An
+unknown shelf is an error, so renaming one cannot silently stop the credit.
