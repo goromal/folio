@@ -104,3 +104,29 @@
 .check { display: flex; gap: 0.4rem; align-items: center; cursor: pointer; padding: 0.15rem 0; }
 .newShelf { display: flex; gap: 0.3rem; margin-top: 0.25rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
 .newShelf input { flex: 1; min-width: 0; }
+
+.backdrop {
+  position: fixed; inset: 0; z-index: 30; padding: 16px;
+  display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45);
+}
+.dialog {
+  box-sizing: border-box; width: min(440px, 100%); max-height: 100%; overflow: auto;
+  display: flex; flex-direction: column; gap: 0.75rem; padding: 1.1rem;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25); font-size: 0.9rem;
+}
+.dialog h2, .dialog p { margin: 0; }
+.dialog h2 { font-size: 1.15rem; }
+.dialogTitle { font-weight: 600; overflow-wrap: anywhere; }
+.dialog label { display: flex; flex-direction: column; gap: 0.35rem; color: var(--muted); }
+.dialog input {
+  padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 1rem;
+}
+.dialogButtons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.dialogButtons button {
+  padding: 0.45rem 0.9rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--fg); cursor: pointer; font: inherit;
+}
+.dialogButtons .dangerFill { background: #c0162c; border-color: #c0162c; color: #fff; }
+.dialogButtons .dangerFill:disabled { opacity: 0.4; cursor: not-allowed; }

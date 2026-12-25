@@ -353,6 +353,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/books/{book_id}/deletion-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Book Deletion Impact Ep */
+        get: operations["book_deletion_impact_ep_books__book_id__deletion_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/books/{book_id}": {
         parameters: {
             query?: never;
@@ -615,6 +632,23 @@ export interface components {
             parent_id?: number | null;
             /** First Block Id */
             first_block_id?: number | null;
+        };
+        /** DeletionImpactOut */
+        DeletionImpactOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Passages */
+            passages: number;
+            /** Highlights */
+            highlights: number;
+            /** Notes */
+            notes: number;
+            /** Tags */
+            tags: number;
         };
         /** FocusIn */
         FocusIn: {
@@ -1677,9 +1711,42 @@ export interface operations {
             };
         };
     };
-    delete_book_ep_books__book_id__delete: {
+    book_deletion_impact_ep_books__book_id__deletion_impact_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionImpactOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_book_ep_books__book_id__delete: {
+        parameters: {
+            query?: {
+                confirm_title?: string | null;
+            };
             header?: never;
             path: {
                 book_id: number;

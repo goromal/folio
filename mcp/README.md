@@ -17,6 +17,9 @@ list_books, get_toc, get_section_text, search, get_passage, create_passage, add_
 add_highlight, add_tag, link_passages, store_summary, get_summaries, export_prepare
 (all prefixed `folio_`).
 
+There is deliberately no tool to delete a book: that needs the user's explicit approval
+and the backend's title confirmation.
+
 ## Test
 
     cd mcp && python3 -m unittest discover -s tests -v

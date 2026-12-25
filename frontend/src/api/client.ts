@@ -42,6 +42,16 @@ export interface Position {
   updated_at: string;
 }
 
+export interface DeletionImpact {
+  id: number;
+  title: string;
+  author: string | null;
+  passages: number;
+  highlights: number;
+  notes: number;
+  tags: number;
+}
+
 export interface LeaseState {
   role: 'hub' | 'spoke';
   held: boolean;
@@ -88,7 +98,9 @@ export const api = {
     fd.append('file', file);
     return req<Book>('/books', { method: 'POST', body: fd });
   },
-  deleteBook: (id: number) => req<void>(`/books/${id}`, { method: 'DELETE' }),
+  getDeletionImpact: (id: number) => req<DeletionImpact>(`/books/${id}/deletion-impact`),
+  deleteBook: (id: number, confirmTitle: string) =>
+    req<void>(`/books/${id}?confirm_title=${encodeURIComponent(confirmTitle)}`, { method: 'DELETE' }),
   listShelves: () => req<Shelf[]>('/shelves'),
   createShelf: (name: string) => req<Shelf>('/shelves', jsonInit('POST', { name })),
   renameShelf: (id: number, name: string) => req<Shelf>(`/shelves/${id}`, jsonInit('PUT', { name })),
