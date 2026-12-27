@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { agentApi, AgentError, type AgentSession } from '../api/client';
-import { installTerminalControls, type Modifiers, type TerminalControls } from './terminalControls';
+import { installTerminalControls, keepAboveKeyboard, type Modifiers, type TerminalControls } from './terminalControls';
 import { mountComposer } from './composer';
 import styles from './AgentPanel.module.css';
 
@@ -55,6 +55,7 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const initialized = useRef(false);
+  const panelRef = useRef<HTMLElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<TerminalControls | null>(null);
@@ -74,6 +75,11 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
       installed.cleanup();
     };
   }, [phase, session]);
+
+  useEffect(() => {
+    if (phase !== 'session' || hidden || !panelRef.current) return;
+    return keepAboveKeyboard(panelRef.current);
+  }, [phase, hidden]);
 
   // Native composer (port of flasks' shared agent_composer.js): typed text is
   // posted to the backend, which pastes it into the tmux pane via agent-send.
@@ -201,7 +207,7 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
   };
 
   return (
-    <section className={styles.panel} hidden={hidden} aria-label="Agent companion">
+    <section ref={panelRef} className={styles.panel} hidden={hidden} aria-label="Agent companion">
       {phase === 'loading' && <p className={styles.msg}>Loading…</p>}
 
       {phase === 'login' && (

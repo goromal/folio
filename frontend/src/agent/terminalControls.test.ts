@@ -1,4 +1,4 @@
-import { installTerminalControls } from './terminalControls';
+import { installTerminalControls, keepAboveKeyboard } from './terminalControls';
 
 function setupTerminal() {
   const iframe = document.createElement('iframe');
@@ -175,4 +175,28 @@ test('touch-drag scrolls with tmux Ctrl+wheel events, never keystrokes', () => {
   expect(term.input).toHaveBeenCalledTimes(2);
   expect(keys).toEqual([]);
   cleanup();
+});
+
+test('keepAboveKeyboard pads the host to the visible part of the screen', () => {
+  const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
+  vi.stubGlobal('visualViewport', viewport);
+  const host = document.createElement('div');
+  host.getBoundingClientRect = () => new DOMRect(0, 50, 400, 750);
+  const show = (next: Partial<typeof viewport>) => {
+    Object.assign(viewport, next);
+    viewport.dispatchEvent(new Event('resize'));
+    return [host.style.paddingTop, host.style.paddingBottom];
+  };
+
+  const cleanup = keepAboveKeyboard(host);
+  expect(show({})).toEqual(['', '']);
+  expect(show({ height: 450 })).toEqual(['', '350px']); // keyboard open
+  expect(show({ offsetTop: 200 })).toEqual(['150px', '150px']); // page panned up
+  expect(show({ height: 800 })).toEqual(['', '']); // closed, stale offset
+  expect(show({ height: 400, scale: 2, offsetTop: 100 })).toEqual(['', '']); // pinch zoom only
+  show({ height: 450, scale: 1, offsetTop: 0 });
+  cleanup();
+  expect(host.style.paddingBottom).toBe('');
+  expect(show({ height: 300 })).toEqual(['', '']);
+  vi.unstubAllGlobals();
 });

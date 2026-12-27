@@ -492,3 +492,42 @@ export function installTerminalControls(
     },
   };
 }
+
+// Phone keyboards cover the page instead of resizing it (iOS always, Android
+// Chrome by default), which hides the composer and key bar at the bottom. Pad
+// the full-height host down to the part of the screen still visible, so its
+// flexible iframe shrinks and the controls sit just above the keyboard.
+// Returns a cleanup function.
+export function keepAboveKeyboard(host: HTMLElement): () => void {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  host.style.boxSizing = 'border-box';
+  const pad = (side: 'paddingTop' | 'paddingBottom', px: number) => {
+    const value = px > 1 ? Math.round(px) + 'px' : '';
+    if (host.style[side] !== value) host.style[side] = value;
+  };
+  const update = () => {
+    const rect = host.getBoundingClientRect();
+    // Undo pinch zoom, which also shrinks the visual viewport.
+    const visible = viewport.height * viewport.scale;
+    const covered = rect.height > 0 && rect.bottom - visible > 1;
+    // The browser may also pan the page up under the keyboard; while zoomed,
+    // the pan is the user's own and is left alone.
+    const pan = viewport.scale > 1.01 ? 0 : viewport.offsetTop;
+    host.classList.toggle('keyboard-open', covered);
+    pad('paddingTop', covered ? pan - rect.top : 0);
+    pad('paddingBottom', covered ? rect.bottom - pan - visible : 0);
+  };
+  viewport.addEventListener('resize', update);
+  viewport.addEventListener('scroll', update);
+  window.addEventListener('scroll', update);
+  update();
+  return () => {
+    viewport.removeEventListener('resize', update);
+    viewport.removeEventListener('scroll', update);
+    window.removeEventListener('scroll', update);
+    host.classList.remove('keyboard-open');
+    host.style.paddingTop = '';
+    host.style.paddingBottom = '';
+  };
+}
