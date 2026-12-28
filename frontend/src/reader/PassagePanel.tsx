@@ -44,7 +44,7 @@ export function PassagePanel({
   );
 
   return (
-    <aside aria-label="Passage" className={styles.panel}>
+    <aside aria-label="Passage" className={styles.panel} data-folio-panel="">
       <header className={styles.header}>
         <h2 className={styles.title}>Passage</h2>
         <button aria-label="Close" className={styles.close} onClick={onClose}>

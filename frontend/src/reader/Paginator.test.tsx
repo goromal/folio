@@ -199,6 +199,30 @@ test('paging past either edge asks for the neighbouring chapter instead of repor
   });
 });
 
+test('switching to one page at a time re-paginates, and back', () => {
+  // Content twice as long in one column as in two.
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get(this: HTMLElement) { return parseFloat(this.style.columnWidth) > 400 ? 4800 : 2400; },
+  });
+  try {
+    const page = (single: boolean) => (
+      <Paginator resetKey={1} singlePage={single}><p data-block-id="1">hello</p></Paginator>
+    );
+    const { rerender } = render(page(false));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    rerender(page(true));
+    expect(screen.getByText('1 / 6')).toBeInTheDocument();
+    rerender(page(false));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+  } finally {
+    for (const prop of ['clientWidth', 'scrollWidth']) {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop];
+    }
+  }
+});
+
 test('goToEnd shows the last page', () => {
   const ref = createRef<PaginatorHandle>();
   withLayout(400, 1200, () => {

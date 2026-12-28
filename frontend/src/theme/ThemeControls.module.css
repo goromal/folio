@@ -11,3 +11,5 @@
 }
 /* The open menu is drawn by the OS and needs a solid background. */
 .fontPicker option { background: var(--bg); color: var(--fg); }
+.pages svg { display: block; }
+@media (max-width: 699px) { .controls .pages { display: none; } }

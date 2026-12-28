@@ -5,6 +5,7 @@ import { BlockList } from './BlockList';
 import { TocDrawer } from './TocDrawer';
 import { Paginator, type PaginatorHandle } from './Paginator';
 import { SelectionToolbar } from './SelectionToolbar';
+import { turnPage } from './pageTurn';
 import { PassagePanel } from './PassagePanel';
 import { useSelectionAnchor } from './useSelectionAnchor';
 import { paintHighlights } from './highlights';
@@ -37,7 +38,7 @@ export function ReaderShell() {
 
   const flowRef = useRef<HTMLDivElement>(null);
   const selection = useSelectionAnchor(flowRef);
-  const { fontSize, font } = useTheme(); // a size or typeface change has to re-paginate
+  const { fontSize, font, singlePage } = useTheme(); // a type or layout change has to re-paginate
 
   const navigate = useNavigate();
   const paginatorRef = useRef<PaginatorHandle>(null);
@@ -49,6 +50,7 @@ export function ReaderShell() {
   // Where a user's own chapter change (TOC, or paging past an edge) lands. Set = the new
   // position saves; a restore/agent jump leaves it null and does not.
   const userChapterNav = useRef<'start' | 'end' | null>(null);
+  const pagedInto = useRef<1 | -1 | null>(null); // set when a chapter is entered by paging
   const [landAtEnd, setLandAtEnd] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   const pageStartedAt = useRef<number | null>(null);
@@ -97,6 +99,7 @@ export function ReaderShell() {
     if (activeChapter == null || !next) return;
     creditPage();
     userChapterNav.current = delta > 0 ? 'start' : 'end';
+    pagedInto.current = delta;
     setActiveChapter(next.id);
   }, [chapters, activeChapter, loadedChapter, creditPage]);
 
@@ -227,15 +230,21 @@ export function ReaderShell() {
       try {
         const b = await api.getBlocks(id, activeChapter);
         if (cancelled) return;
-        setBlocks(b);
-        setLoadedChapter(activeChapter);
+        const landing = userChapterNav.current;
+        const show = () => {
+          if (cancelled) return;
+          setBlocks(b);
+          setLoadedChapter(activeChapter);
+          if (landing) setLandAtEnd(landing === 'end');
+        };
+        if (pagedInto.current) turnPage(pagedInto.current, show);
+        else show();
+        pagedInto.current = null;
         // A user-selected chapter saves its first block, so books read by chapter
         // navigation (or with single-page chapters that can't be paged) still persist a
         // position. Restore/agent jumps set pendingFocus instead and don't flag this.
-        const landing = userChapterNav.current;
         if (landing) {
           userChapterNav.current = null;
-          setLandAtEnd(landing === 'end');
           const block = landing === 'end' ? b[b.length - 1] : b[0];
           if (restoredRef.current && block) savePosition(block.id);
         }
@@ -330,7 +339,7 @@ export function ReaderShell() {
           <TocDrawer
             chapters={chapters}
             activeId={activeChapter}
-            onSelect={(cid) => { userChapterNav.current = 'start'; setActiveChapter(cid); }}
+            onSelect={(cid) => { userChapterNav.current = 'start'; pagedInto.current = null; setActiveChapter(cid); }}
           />
         </aside>
       )}
@@ -358,6 +367,7 @@ export function ReaderShell() {
             onPastEdge={onPastEdge}
             fontSize={fontSize}
             font={font}
+            singlePage={singlePage}
           >
             <BlockList blocks={blocks} flashBlockId={flashBlock} />
           </Paginator>

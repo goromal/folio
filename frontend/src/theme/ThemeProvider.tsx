@@ -10,6 +10,9 @@ interface ThemeCtx {
   setFontSize: (n: number) => void;
   font: ReaderFontId;
   setFont: (f: ReaderFontId) => void;
+  /** Show one page at a time even where two fit side by side. */
+  singlePage: boolean;
+  setSinglePage: (on: boolean) => void;
 }
 
 const Ctx = createContext<ThemeCtx | null>(null);
@@ -23,6 +26,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
   const [font, setFont] = useState<ReaderFontId>(
     () => readerFont(localStorage.getItem('folio-font')).id,
+  );
+  const [singlePage, setSinglePage] = useState<boolean>(
+    () => localStorage.getItem('folio-single-page') === 'true',
   );
 
   useEffect(() => {
@@ -42,8 +48,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('folio-font', font);
   }, [font]);
 
+  useEffect(() => {
+    localStorage.setItem('folio-single-page', String(singlePage));
+  }, [singlePage]);
+
   return (
-    <Ctx.Provider value={{ theme, setTheme, fontSize, setFontSize, font, setFont }}>
+    <Ctx.Provider value={{
+      theme, setTheme, fontSize, setFontSize, font, setFont, singlePage, setSinglePage,
+    }}>
       {children}
     </Ctx.Provider>
   );
