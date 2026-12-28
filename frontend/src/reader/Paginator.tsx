@@ -8,6 +8,7 @@ import styles from './Paginator.module.css';
 
 export interface PaginatorHandle {
   goToBlock(blockId: number): void;
+  goToEnd(): void;
 }
 
 export const Paginator = forwardRef<
@@ -16,13 +17,15 @@ export const Paginator = forwardRef<
     children: ReactNode;
     resetKey: unknown;
     onPageBlock?: (blockId: number | null) => void;
+    /** The user paged past the last page (1) or before the first (-1). */
+    onPastEdge?: (delta: 1 | -1) => void;
     /** Reader text size (px). Passed in rather than read from ThemeProvider so the
      * Paginator stays context-free; a change re-paginates. */
     fontSize?: number;
     /** Reader typeface id; like fontSize, a change re-paginates. */
     font?: string;
   }
->(function Paginator({ children, resetKey, onPageBlock, fontSize, font }, ref) {
+>(function Paginator({ children, resetKey, onPageBlock, onPastEdge, fontSize, font }, ref) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
@@ -30,13 +33,15 @@ export const Paginator = forwardRef<
   const [stride, setStride] = useState(0);
   const [colWidth, setColWidth] = useState(0);
   // The block the reader is holding their place by: the last jump target, or the top
-  // of the page last turned to. Null until either happens in this chapter.
-  const placeRef = useRef<number | null>(null);
+  // of the page last turned to ('end' = the last page). Null until either happens in
+  // this chapter. Any reflow (type settings, web font arriving, resize, rotation) moves
+  // text between pages, so the page index alone can't bring the reader back.
+  const placeRef = useRef<number | 'end' | null>(null);
 
   const measure = useCallback(() => {
     const vp = viewportRef.current;
     const flow = flowRef.current;
-    if (!vp || !flow) return;
+    if (!vp || !flow || vp.clientWidth === 0) return; // hidden: keep the page we had
     const gap = parseFloat(getComputedStyle(flow).columnGap) || 0;
     // Drive columns by WIDTH, not column-count: the browser then makes as many
     // fixed-width columns as the content needs (overflow columns = pages). With
@@ -101,26 +106,16 @@ export const Paginator = forwardRef<
     measure();
   }, [resetKey, measure]);
 
-  // Re-measure after a column-width change reflows the content (the ResizeObserver
-  // watches the viewport, which doesn't resize when only the column width changes).
-  useLayoutEffect(() => {
-    measure();
-  }, [colWidth, measure]);
-
-  useEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(vp);
-    return () => ro.disconnect();
-  }, [measure]);
-
   const go = useCallback(
-    (delta: number) => {
+    (delta: 1 | -1) => {
+      if (page + delta < 0 || page + delta >= pageCount) {
+        onPastEdge?.(delta);
+        return;
+      }
       userNavRef.current = true; // mark this page change as user-initiated -> report it
       setPage((p) => clampPage(p + delta, pageCount));
     },
-    [pageCount],
+    [page, pageCount, onPastEdge],
   );
 
   // Touch paging. The turn fires from touchmove, the moment the finger crosses the
@@ -152,7 +147,7 @@ export const Paginator = forwardRef<
       );
       if (delta === 0) return;
       g.consumed = true;
-      go(delta);
+      go(delta > 0 ? 1 : -1);
     },
     [go],
   );
@@ -170,6 +165,8 @@ export const Paginator = forwardRef<
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // Arrows in a field (a note, the font picker) belong to the field.
+      if ((e.target as Element | null)?.closest?.('input, textarea, select')) return;
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
     }
@@ -182,14 +179,13 @@ export const Paginator = forwardRef<
       placeRef.current = blockId;
       const flow = flowRef.current;
       const vp = viewportRef.current;
-      if (!flow || !vp) return;
+      if (!flow || !vp || vp.clientWidth === 0) return; // no layout
       const el = flow.querySelector(`[data-block-id="${blockId}"]`) as HTMLElement | null;
       const gap = parseFloat(getComputedStyle(flow).columnGap) || 0;
       const s = vp.clientWidth + gap;
       // x within the content. Both rects carry the flow's current translate, so it
       // cancels out; adding page*stride here would overshoot from any page but 0.
       if (!el) return;
-      if (s <= 0) return; // no layout (jsdom) -> no-op
       const x = el.getBoundingClientRect().left - flow.getBoundingClientRect().left;
       // Count pages from live layout, not the (possibly stale) pageCount state: on a
       // fresh chapter+restore the measure() that sets pageCount may not have committed
@@ -200,43 +196,59 @@ export const Paginator = forwardRef<
     [],
   );
 
-  useImperativeHandle(ref, () => ({ goToBlock }), [goToBlock]);
+  const goToEnd = useCallback(() => {
+    placeRef.current = 'end';
+    const flow = flowRef.current;
+    const vp = viewportRef.current;
+    if (!flow || !vp || vp.clientWidth === 0) return; // no layout
+    const gap = parseFloat(getComputedStyle(flow).columnGap) || 0;
+    setPage(computePageCount(flow.scrollWidth + gap, vp.clientWidth + gap) - 1);
+  }, []);
+
+  useImperativeHandle(ref, () => ({ goToBlock, goToEnd }), [goToBlock, goToEnd]);
+
+  /** Re-paginate after a reflow and return to the reader's place. */
+  const remeasure = useCallback(() => {
+    measure();
+    if (placeRef.current === 'end') goToEnd();
+    else if (placeRef.current != null) goToBlock(placeRef.current);
+  }, [measure, goToBlock, goToEnd]);
+
+  // Re-measure after a column-width change reflows the content (the ResizeObserver
+  // watches the viewport, which doesn't resize when only the column width changes).
+  useLayoutEffect(() => {
+    remeasure();
+  }, [colWidth, remeasure]);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const ro = new ResizeObserver(remeasure);
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [remeasure]);
 
   // Re-paginate when the reader's text size or typeface changes. Nothing else notices: the
   // ResizeObserver watches the viewport, whose box is unchanged by a font-size change,
   // and the column width is derived from that same width — so without this the reflow
   // silently invalidates pageCount (the total stops matching the content).
-  // Hold the reader's place by BLOCK, not by page index: the reflow moves text between
-  // pages, so the old index points somewhere arbitrary in the resized text.
   useEffect(() => {
     if (fontSize == null) return;
-    const anchor = currentTopBlock();
     // One frame's delay is required, not defensive: ThemeProvider writes --reader-fs in
     // its own passive effect, and a parent's effect runs AFTER its children's, so
     // measuring synchronously here would read the pre-resize layout.
-    const raf = requestAnimationFrame(() => {
-      measure();
-      if (anchor != null) goToBlock(anchor);
-    });
+    const raf = requestAnimationFrame(remeasure);
     return () => cancelAnimationFrame(raf);
-    // Deliberately keyed on the type settings alone: this must run when they change, not
-    // every time a page turn gives goToBlock/currentTopBlock a new identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontSize, font]);
+  }, [fontSize, font, remeasure]);
 
   // A bundled face arrives after the text is first laid out in its fallback, and the
-  // swap reflows the chapter. Re-paginate, and return to the block held in placeRef:
-  // by now the old layout is gone, so the page itself can't say where the reader was.
+  // swap reflows the chapter.
   useEffect(() => {
     const fonts = document.fonts;
     if (!fonts?.addEventListener) return; // jsdom
-    const onLoaded = () => {
-      measure();
-      if (placeRef.current != null) goToBlock(placeRef.current);
-    };
-    fonts.addEventListener('loadingdone', onLoaded);
-    return () => fonts.removeEventListener('loadingdone', onLoaded);
-  }, [measure, goToBlock]);
+    fonts.addEventListener('loadingdone', remeasure);
+    return () => fonts.removeEventListener('loadingdone', remeasure);
+  }, [remeasure]);
 
   return (
     <div className={styles.pager}>

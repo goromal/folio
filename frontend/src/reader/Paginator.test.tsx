@@ -178,6 +178,46 @@ test('goToBlock lands on the right page when starting from a later page', () => 
   }
 });
 
+test('paging past either edge asks for the neighbouring chapter instead of reporting a page', () => {
+  withLayout(400, 800, () => {
+    const onPastEdge = vi.fn();
+    const onPageBlock = vi.fn();
+    const { container } = render(
+      <Paginator resetKey={1} onPastEdge={onPastEdge} onPageBlock={onPageBlock}>
+        <p data-block-id="1" data-block-type="para">hello</p>
+      </Paginator>,
+    );
+    const vp = container.querySelector('[data-folio-flow]')!.parentElement!;
+    swipe(vp, 100, 100, 300, 110); // back from the first page
+    expect(onPastEdge).toHaveBeenLastCalledWith(-1);
+    expect(onPageBlock).not.toHaveBeenCalled();
+    swipe(vp, 300, 100, 100, 110);
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    expect(onPastEdge).toHaveBeenCalledTimes(1);
+    swipe(vp, 300, 100, 100, 110); // on from the last page
+    expect(onPastEdge).toHaveBeenLastCalledWith(1);
+  });
+});
+
+test('goToEnd shows the last page', () => {
+  const ref = createRef<PaginatorHandle>();
+  withLayout(400, 1200, () => {
+    render(<Paginator ref={ref} resetKey={1}><p data-block-id="1">hello</p></Paginator>);
+    act(() => ref.current!.goToEnd());
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  });
+});
+
+test('arrow keys typed in a field do not turn pages', () => {
+  withLayout(400, 1200, () => {
+    render(<><textarea aria-label="note" /><Paginator resetKey={1}><p data-block-id="1">hello</p></Paginator></>);
+    fireEvent.keyDown(screen.getByLabelText('note'), { key: 'ArrowRight' });
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+  });
+});
+
 test('does not report a page block on initial render (only user page turns report)', () => {
   const onPageBlock = vi.fn();
   render(

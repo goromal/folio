@@ -42,16 +42,24 @@ vi.mock('../api/client', () => ({
   subscribeEvents: vi.fn(() => () => {}),
 }));
 
-vi.mock('./Paginator', () => ({
-  Paginator: ({ children, onPageBlock }: {
+const { goToBlock, goToEnd } = vi.hoisted(() => ({ goToBlock: vi.fn(), goToEnd: vi.fn() }));
+vi.mock('./Paginator', async () => {
+  const { forwardRef, useImperativeHandle } = await import('react');
+  return { Paginator: forwardRef(({ children, onPageBlock, onPastEdge }: {
     children?: ReactNode; onPageBlock?: (b: number | null) => void;
-  }) => (
+    onPastEdge?: (delta: 1 | -1) => void;
+  }, ref) => {
+    useImperativeHandle(ref, () => ({ goToBlock, goToEnd }));
+    return (
     <div>
+      <button type="button" onClick={() => onPastEdge?.(1)}>test-past-end</button>
+      <button type="button" onClick={() => onPastEdge?.(-1)}>test-past-start</button>
       <button type="button" onClick={() => onPageBlock?.(42)}>test-page-turn</button>
       {children}
     </div>
-  ),
-}));
+    );
+  }) };
+});
 
 beforeEach(() => {
   navigate.mockClear();
@@ -189,6 +197,35 @@ test('saves position (debounced) on page turn after restore', async () => {
     () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 1, block_id: 42 }),
     { timeout: 1500 },
   );
+});
+
+test('paging past the end opens the next chapter, and back opens the previous at its end', async () => {
+  renderReader();
+  await screen.findByText('First chapter.');
+  await userEvent.click(screen.getByText('test-past-start')); // no chapter before the first
+  expect(screen.getByText('First chapter.')).toBeInTheDocument();
+  await userEvent.click(screen.getByText('test-past-end'));
+  await screen.findByText('Second chapter.');
+  expect(goToEnd).not.toHaveBeenCalled();
+  await waitFor(
+    () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 2, block_id: 20 }),
+    { timeout: 1500 },
+  );
+  await userEvent.click(screen.getByText('test-past-end')); // no chapter after the last
+  await userEvent.click(screen.getByText('test-past-start'));
+  await screen.findByText('First chapter.');
+  expect(goToEnd).toHaveBeenCalledTimes(1);
+});
+
+test('a focus in another chapter jumps only once that chapter is on screen', async () => {
+  renderReader();
+  await screen.findByText('First chapter.');
+  const cb = (subscribeEvents as ReturnType<typeof vi.fn>).mock.calls[0][0] as (f: unknown) => void;
+  const onScreen: boolean[] = [];
+  goToBlock.mockImplementation(() => onScreen.push(!!document.querySelector('[data-block-id="20"]')));
+  act(() => cb({ type: 'focus', version: 1, book_id: 7, chapter_id: 2, block_id: 20 }));
+  await screen.findByText('Second chapter.');
+  expect(onScreen).toEqual([true]);
 });
 
 test('selecting a chapter from the TOC saves its first block', async () => {

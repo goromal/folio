@@ -47,7 +47,7 @@ export function LeaseBanner() {
     >
       {state.held ? (
         <>
-          <span>✎ Editing — lease held</span>
+          <span>✎ Editing<span data-wide-only> — lease held</span></span>
           <button onClick={release} disabled={busy}>Release</button>
         </>
       ) : (

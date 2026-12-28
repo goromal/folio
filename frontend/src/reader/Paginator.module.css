@@ -1,4 +1,4 @@
-.pager { display: grid; grid-template-columns: auto 1fr auto; align-items: stretch; gap: 0.25rem; height: 100%; }
+.pager { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: minmax(0, 1fr) 40px; align-items: stretch; gap: 0.25rem; height: 100%; }
 /* touch-action: pan-y keeps vertical scrolling native while reserving horizontal
    gestures for our swipe handler (and blocking the browser's swipe-to-go-back). */
 .viewport { overflow: hidden; height: 100%; touch-action: pan-y; }
@@ -23,4 +23,9 @@
   font-size: 1.5rem; padding: 0 0.5rem;
 }
 .zone:hover { color: var(--fg); }
-.count { grid-column: 2; text-align: center; color: var(--muted); font-size: 0.8em; }
+.count { grid-column: 2; align-self: center; text-align: center; color: var(--muted); font-size: 0.8em; }
+
+/* The server injects a floating Home button at the bottom right of every page. Here text
+   runs to the bottom of the screen, so tuck the button into the page-count strip. */
+:global(body:has([data-folio-flow]) .anix-page-controls) { bottom: 3px !important; right: 12px !important; }
+:global(body:has([data-folio-flow]) .anix-page-controls .anix-page-control) { width: 34px !important; height: 34px !important; }

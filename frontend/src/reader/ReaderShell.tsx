@@ -11,7 +11,6 @@ import { paintHighlights } from './highlights';
 import { anchorToRange, type PassageAnchor } from './anchors';
 import { passageText } from './passageText';
 import { useTheme } from '../theme/ThemeProvider';
-import { READER_FONTS, type ReaderFontId } from '../theme/fonts';
 import type { HighlightColor } from './highlights';
 import styles from './ReaderShell.module.css';
 
@@ -24,6 +23,9 @@ export function ReaderShell() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeChapter, setActiveChapter] = useState<number | null>(null);
   const [blocks, setBlocks] = useState<Block[]>([]);
+  // The chapter `blocks` belongs to. Lags activeChapter while the next one loads, so the
+  // reader keeps showing the old page until the new chapter can replace it in one step.
+  const [loadedChapter, setLoadedChapter] = useState<number | null>(null);
   const [passages, setPassages] = useState<PassageDetail[]>([]);
   const [openPassage, setOpenPassage] = useState<PassageDetail | null>(null);
   const [openLinks, setOpenLinks] = useState<Link[]>([]);
@@ -35,7 +37,7 @@ export function ReaderShell() {
 
   const flowRef = useRef<HTMLDivElement>(null);
   const selection = useSelectionAnchor(flowRef);
-  const { fontSize, font, setFont } = useTheme(); // a size or typeface change has to re-paginate
+  const { fontSize, font } = useTheme(); // a size or typeface change has to re-paginate
 
   const navigate = useNavigate();
   const paginatorRef = useRef<PaginatorHandle>(null);
@@ -44,7 +46,10 @@ export function ReaderShell() {
 
   // Persisted reading position: restore on open, save (debounced) on move.
   const restoredRef = useRef(false);            // suppress saves until restore applied
-  const userChapterNav = useRef(false);         // a TOC-selected chapter saves; a restore/agent jump does not
+  // Where a user's own chapter change (TOC, or paging past an edge) lands. Set = the new
+  // position saves; a restore/agent jump leaves it null and does not.
+  const userChapterNav = useRef<'start' | 'end' | null>(null);
+  const [landAtEnd, setLandAtEnd] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   const pageStartedAt = useRef<number | null>(null);
 
@@ -71,14 +76,29 @@ export function ReaderShell() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  const onPageTurn = useCallback((blockId: number | null) => {
-    savePosition(blockId);
+  const creditPage = useCallback(() => {
     const started = pageStartedAt.current;
     pageStartedAt.current = document.hidden ? null : Date.now();
-    if (blockId == null || started == null || !restoredRef.current || document.hidden) return;
+    if (started == null || !restoredRef.current || document.hidden) return;
     const seconds = Math.min(120, Math.floor((Date.now() - started) / 1000));
     if (seconds >= 15) void api.recordReading(id, seconds).catch(() => {});
-  }, [id, savePosition]);
+  }, [id]);
+
+  const onPageTurn = useCallback((blockId: number | null) => {
+    savePosition(blockId);
+    if (blockId == null) pageStartedAt.current = document.hidden ? null : Date.now();
+    else creditPage();
+  }, [savePosition, creditPage]);
+
+  // Paging past a chapter's last (or first) page carries on into its neighbour.
+  const onPastEdge = useCallback((delta: 1 | -1) => {
+    if (loadedChapter !== activeChapter) return; // still loading: don't skip a chapter
+    const next = chapters[chapters.findIndex((c) => c.id === activeChapter) + delta];
+    if (activeChapter == null || !next) return;
+    creditPage();
+    userChapterNav.current = delta > 0 ? 'start' : 'end';
+    setActiveChapter(next.id);
+  }, [chapters, activeChapter, loadedChapter, creditPage]);
 
   // Live events: focus drives view-follow; 'changed' re-fetches passages so agent
   // (MCP) edits show up without a manual refresh (debounced to coalesce bursts).
@@ -124,7 +144,9 @@ export function ReaderShell() {
   // when setPendingFocus(null) re-ran it, so goToBlock never fired. The save gate opens
   // only AFTER the jump lands, so the initial page-0 report can't clobber the position.
   useLayoutEffect(() => {
-    if (pendingFocus && blocks.length === 0) return; // wait for the chapter's blocks before jumping
+    // Wait for the target chapter's blocks before jumping (the old chapter's are still up).
+    if (pendingFocus && blocks.length === 0) return;
+    if (pendingFocus?.chapter_id != null && pendingFocus.chapter_id !== loadedChapter) return;
     // Open the save gate even when the chapter has no blocks (e.g. a titlepage): otherwise
     // a book whose first chapter is empty never opens the gate and NOTHING ever saves.
     restoredRef.current = true;
@@ -139,7 +161,15 @@ export function ReaderShell() {
       // reading) avoids the restore race.
       savePosition(target);
     }
-  }, [pendingFocus, blocks]);
+  }, [pendingFocus, blocks, loadedChapter]);
+
+  // Paged back into this chapter: open it on its last page. Runs before paint, after the
+  // Paginator has reset for the new blocks.
+  useLayoutEffect(() => {
+    if (!landAtEnd) return;
+    setLandAtEnd(false);
+    paginatorRef.current?.goToEnd();
+  }, [landAtEnd]);
 
   // Clear the flash after a moment.
   useEffect(() => {
@@ -160,7 +190,7 @@ export function ReaderShell() {
   // ?focus deep-link > saved position > first chapter.
   useEffect(() => {
     let cancelled = false;
-    setChapters([]); setActiveChapter(null); setBlocks([]); setError(null);
+    setChapters([]); setActiveChapter(null); setBlocks([]); setLoadedChapter(null); setError(null);
     restoredRef.current = false;
     void (async () => {
       try {
@@ -198,12 +228,16 @@ export function ReaderShell() {
         const b = await api.getBlocks(id, activeChapter);
         if (cancelled) return;
         setBlocks(b);
+        setLoadedChapter(activeChapter);
         // A user-selected chapter saves its first block, so books read by chapter
         // navigation (or with single-page chapters that can't be paged) still persist a
         // position. Restore/agent jumps set pendingFocus instead and don't flag this.
-        if (userChapterNav.current) {
-          userChapterNav.current = false;
-          if (restoredRef.current && b[0]) savePosition(b[0].id);
+        const landing = userChapterNav.current;
+        if (landing) {
+          userChapterNav.current = null;
+          setLandAtEnd(landing === 'end');
+          const block = landing === 'end' ? b[b.length - 1] : b[0];
+          if (restoredRef.current && block) savePosition(block.id);
         }
       } catch (e) {
         if (!cancelled) setError(String(e));
@@ -296,7 +330,7 @@ export function ReaderShell() {
           <TocDrawer
             chapters={chapters}
             activeId={activeChapter}
-            onSelect={(cid) => { userChapterNav.current = true; setActiveChapter(cid); }}
+            onSelect={(cid) => { userChapterNav.current = 'start'; setActiveChapter(cid); }}
           />
         </aside>
       )}
@@ -311,26 +345,17 @@ export function ReaderShell() {
           >
             ☰
           </button>
-          <select
-            className={styles.fontPicker}
-            aria-label="Reading font"
-            value={font}
-            onChange={(e) => setFont(e.target.value as ReaderFontId)}
-          >
-            {READER_FONTS.map((f) => (
-              <option key={f.id} value={f.id}>{f.label}</option>
-            ))}
-          </select>
           <RouterLink to={`/book/${id}/notes`} className={styles.notesLink}>
             Notes
           </RouterLink>
         </div>
         {error && <p role="alert">{error}</p>}
-        <div ref={flowRef} onClick={onFlowClick} style={{ height: '70vh' }}>
+        <div ref={flowRef} onClick={onFlowClick} className={styles.page}>
           <Paginator
             ref={paginatorRef}
-            resetKey={activeChapter}
+            resetKey={loadedChapter}
             onPageBlock={onPageTurn}
+            onPastEdge={onPastEdge}
             fontSize={fontSize}
             font={font}
           >

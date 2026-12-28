@@ -13,3 +13,11 @@
   font-size: 0.9rem; line-height: 1;
 }
 .clear:hover { background: var(--border); color: var(--fg); }
+
+.entry {
+  width: 100%; padding: 0.4rem 0.6rem; border: none; border-radius: 8px;
+  background: transparent; color: var(--fg); cursor: pointer; text-align: left;
+  font: inherit; font-size: 0.85rem; line-height: 1.35; overflow-wrap: anywhere;
+}
+.entry:hover, .entry[data-hot] { background: var(--hover); }
+.entry[aria-current='true'] { background: var(--active); color: var(--accent); font-weight: 600; }
