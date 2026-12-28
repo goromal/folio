@@ -201,6 +201,8 @@ export interface AgentSession {
   agent: string;
   created: number;
   attached: number;
+  /** The user's label; empty when unlabelled. */
+  title: string;
 }
 
 export interface AgentConfig {
@@ -245,8 +247,10 @@ export const agentApi = {
   },
   config: () => req<AgentConfig>('/agent/config'),
   listSessions: () => req<AgentSession[]>('/agent/sessions'),
-  spawn: (agent: string, csrf: string) =>
-    req<{ name: string }>('/agent/sessions', csrfInit('POST', csrf, { agent })),
+  spawn: (agent: string, csrf: string, seed?: { title: string; prompt: string }) =>
+    req<{ name: string }>('/agent/sessions', csrfInit('POST', csrf, { agent, ...seed })),
+  rename: (name: string, title: string, csrf: string) =>
+    req<{ title: string }>(`/agent/sessions/${encodeURIComponent(name)}/title`, csrfInit('PUT', csrf, { title })),
   kill: (name: string, csrf: string) =>
     req<void>(`/agent/sessions/${encodeURIComponent(name)}`, csrfInit('DELETE', csrf)),
   // Composer text: the backend pastes it into the session's tmux pane.

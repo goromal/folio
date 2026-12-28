@@ -3,6 +3,7 @@
 .md {
   font: inherit;
   color: inherit;
+  overflow-wrap: anywhere; /* a long URL must wrap, not run out of a narrow panel */
 }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }

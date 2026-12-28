@@ -47,6 +47,7 @@ class PassagesApiTest(unittest.TestCase):
         self.assertEqual(detail["highlights"][0]["color"], "green")
         self.assertEqual(detail["notes"][0]["body"], "note text")
         self.assertEqual(detail["tags"][0]["name"], "theme")
+        self.assertEqual(detail["chapter_id"], self.blocks[0]["chapter_id"])
 
 
 if __name__ == "__main__":

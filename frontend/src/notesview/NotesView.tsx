@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { api, subscribeEvents, type Chapter, type PassageDetail, type Summary } from '../api/client';
 import { Markdown } from '../markdown/Markdown';
 import { fuzzyMatch } from './fuzzy';
+import { AutoTextarea } from '../ui/AutoTextarea';
 import styles from './NotesView.module.css';
 
 type Tab = 'summaries' | 'notes';
@@ -215,7 +216,7 @@ function SummaryEditor({
         {summaries.map((s) =>
           editingId === s.id ? (
             <li key={s.id} className={styles.agentSummary}>
-              <textarea
+              <AutoTextarea
                 aria-label="Edit summary"
                 className={styles.summaryText}
                 value={editingBody}
@@ -257,7 +258,7 @@ function SummaryEditor({
           ),
         )}
       </ul>
-      <textarea
+      <AutoTextarea
         aria-labelledby={headingId}
         className={styles.summaryText}
         placeholder="Add a summary…"

@@ -22,7 +22,13 @@ class FakeSessions:
     def list(self):
         return list(self.active)
 
-    def spawn(self, agent):
+    def rename(self, name, title):
+        if not any(row["name"] == name for row in self.active):
+            raise subprocess.CalledProcessError(1, ["tmux"])
+        return title.strip()
+
+    def spawn(self, agent, title="", prompt=""):
+        self.spawned = (agent, title, prompt)
         if agent not in self.agents:
             raise ValueError("bad agent")
         name = f"folio-agent--{agent}--0123abcd"
@@ -75,6 +81,21 @@ class AgentApiTest(unittest.TestCase):
                                 headers={"x-csrf-token": csrf})
         self.assertEqual(killed.status_code, 204)
         self.assertEqual(sessions.killed, [name])
+
+    def test_spawn_seed_and_rename(self):
+        client, sessions = _client()
+        csrf = client.post("/agent/login", json={"password": "pw"}).json()["csrf"]
+        headers = {"x-csrf-token": csrf}
+        name = client.post("/agent/sessions", headers=headers, json={
+            "agent": "claude", "title": "Grace", "prompt": "About this"}).json()["name"]
+        self.assertEqual(sessions.spawned, ("claude", "Grace", "About this"))
+        url = f"/agent/sessions/{name}/title"
+        self.assertEqual(client.put(url, json={"title": "x"}).status_code, 403)
+        self.assertEqual(client.put(url, json={"title": " New "}, headers=headers).json(),
+                         {"title": "New"})
+        gone = client.put("/agent/sessions/folio-agent--claude--deadbeef/title",
+                          json={"title": "x"}, headers=headers)
+        self.assertEqual(gone.status_code, 404)
 
     def test_unknown_agent_rejected(self):
         client, _ = _client()

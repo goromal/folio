@@ -13,9 +13,10 @@ import { anchorToRange, type PassageAnchor } from './anchors';
 import { passageText } from './passageText';
 import { useTheme } from '../theme/ThemeProvider';
 import type { HighlightColor } from './highlights';
+import { passageSeed, type AgentSeed } from '../agent/passageSeed';
 import styles from './ReaderShell.module.css';
 
-export function ReaderShell() {
+export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => void }) {
   const { bookId } = useParams();
   const id = Number(bookId);
   const [searchParams] = useSearchParams();
@@ -417,6 +418,7 @@ export function ReaderShell() {
             await api.deletePassage(openPassage.id);
             setOpenPassage(null); await refreshPassages();
           }}
+          onDiscuss={onDiscuss && (() => onDiscuss(passageSeed(openPassage, passageText(allBlocks, openPassage))))}
           onClose={() => setOpenPassage(null)}
         />
       )}

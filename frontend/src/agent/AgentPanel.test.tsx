@@ -9,7 +9,7 @@ vi.mock('../api/client', async (importActual) => {
     ...actual, // keep AgentError et al. real
     agentApi: {
       authCheck: vi.fn(), login: vi.fn(), config: vi.fn(),
-      listSessions: vi.fn(), spawn: vi.fn(), kill: vi.fn(), send: vi.fn(),
+      listSessions: vi.fn(), spawn: vi.fn(), kill: vi.fn(), send: vi.fn(), rename: vi.fn(),
     },
   };
 });
@@ -17,6 +17,7 @@ vi.mock('../api/client', async (importActual) => {
 const mock = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   localStorage.clear();
   mock(agentApi.authCheck).mockResolvedValue(false);
   mock(agentApi.login).mockResolvedValue({ agents: ['claude', 'codex'], csrf: 'C' });
@@ -31,6 +32,7 @@ test('login then pick agent renders the terminal iframe', async () => {
   const pw = await screen.findByLabelText('Companion password');
   await userEvent.type(pw, 'pw');
   await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+  expect(agentApi.login).toHaveBeenCalledWith('pw');
   const claude = await screen.findByRole('button', { name: 'claude' });
   await userEvent.click(claude);
   const frame = await screen.findByTitle<HTMLIFrameElement>('Agent terminal');
@@ -57,7 +59,7 @@ test('login then pick agent renders the terminal iframe', async () => {
 test('reattaches an existing session without the picker', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue([
-    { name: 'folio-agent--codex--0123abcd', agent: 'codex', created: 1, attached: 0 },
+    { name: 'folio-agent--codex--0123abcd', agent: 'codex', created: 1, attached: 0, title: '' },
   ]);
   render(<AgentPanel active />);
   const frame = await screen.findByTitle('Agent terminal');
@@ -69,12 +71,12 @@ test('close session kills it and returns to the picker', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.config).mockResolvedValue({ agents: ['claude'], csrf: 'C' });
   mock(agentApi.listSessions).mockResolvedValue([
-    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0 },
+    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0, title: '' },
   ]);
   mock(agentApi.kill).mockResolvedValue(undefined);
   render(<AgentPanel active />);
   await screen.findByTitle('Agent terminal');
-  await userEvent.click(screen.getByRole('button', { name: 'Close session' }));
+  await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
   expect(agentApi.kill).toHaveBeenCalledWith('folio-agent--claude--0123abcd', 'C');
   expect(await screen.findByText('Start an agent session')).toBeInTheDocument();
 });
@@ -82,22 +84,22 @@ test('close session kills it and returns to the picker', async () => {
 test('failed close keeps the session open and shows an error', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue([
-    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0 },
+    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0, title: '' },
   ]);
   mock(agentApi.kill).mockRejectedValue(new Error('server error'));
   render(<AgentPanel active />);
   await screen.findByTitle('Agent terminal');
-  await userEvent.click(screen.getByRole('button', { name: 'Close session' }));
+  await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
   expect(await screen.findByText('Could not close session. Please try again.')).toBeInTheDocument();
   expect(screen.getByTitle('Agent terminal')).toBeInTheDocument();
   expect(localStorage.getItem('folio.agentSession')).toBe('folio-agent--claude--0123abcd');
-  expect(screen.getByRole('button', { name: 'Close session' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^End claude/ })).toBeEnabled();
 });
 
 test('an open session renders the composer between the terminal and the key bar', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue([
-    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0 },
+    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0, title: '' },
   ]);
   mock(agentApi.send).mockResolvedValue(undefined);
   localStorage.setItem('folio-agent-draft:folio-agent--claude--0123abcd', 'draft');
@@ -118,14 +120,23 @@ test('an open session renders the composer between the terminal and the key bar'
 test('closing the session removes the composer', async () => {
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue([
-    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0 },
+    { name: 'folio-agent--claude--0123abcd', agent: 'claude', created: 1, attached: 0, title: '' },
   ]);
   mock(agentApi.kill).mockResolvedValue(undefined);
   render(<AgentPanel active />);
   await screen.findByLabelText('Message to send');
-  await userEvent.click(screen.getByRole('button', { name: 'Close session' }));
+  await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
   await screen.findByText('Start an agent session');
   expect(screen.queryByLabelText('Message to send')).toBeNull();
+});
+
+test('the password field shows only dots and is not in a form', async () => {
+  render(<AgentPanel active />);
+  const field = await screen.findByLabelText<HTMLInputElement>('Companion password');
+  await userEvent.type(field, 'pqw{Backspace}w{Enter}');
+  expect(field.value).toBe('•••');
+  expect(field.closest('form')).toBeNull();
+  expect(agentApi.login).toHaveBeenCalledWith('pqw');
 });
 
 test('a failed login shows an error', async () => {
@@ -135,4 +146,59 @@ test('a failed login shows an error', async () => {
   await userEvent.type(pw, 'wrong');
   await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
   expect(await screen.findByText('Invalid password')).toBeInTheDocument();
+});
+
+const two = [
+  { name: 'folio-agent--codex--0123abcd', agent: 'codex', created: 2, attached: 0, title: '' },
+  { name: 'folio-agent--claude--89abcdef', agent: 'claude', created: 1, attached: 0, title: 'Grace' },
+];
+
+test('lists sessions by label, switches between them and starts another', async () => {
+  mock(agentApi.authCheck).mockResolvedValue(true);
+  mock(agentApi.listSessions).mockResolvedValue(two);
+  render(<AgentPanel active />);
+  const src = () => screen.getByTitle('Agent terminal').getAttribute('src');
+  await screen.findByTitle('Agent terminal');
+  expect(src()).toContain('codex--0123abcd');
+  await userEvent.click(screen.getByRole('button', { name: 'Grace' }));
+  expect(src()).toContain('claude--89abcdef');
+  expect(localStorage.getItem('folio.agentSession')).toBe('folio-agent--claude--89abcdef');
+  await userEvent.click(screen.getByRole('button', { name: '+ claude' }));
+  await waitFor(() => expect(src()).toContain('claude--0123abcd'));
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+});
+
+test('renames a session in place', async () => {
+  mock(agentApi.authCheck).mockResolvedValue(true);
+  mock(agentApi.listSessions).mockResolvedValue(two);
+  mock(agentApi.rename).mockResolvedValue({ title: 'Works' });
+  render(<AgentPanel active />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Rename Grace' }));
+  const field = screen.getByLabelText('Session label');
+  await userEvent.clear(field);
+  await userEvent.type(field, 'Works{Enter}');
+  expect(agentApi.rename).toHaveBeenCalledWith('folio-agent--claude--89abcdef', 'Works', 'C');
+  expect(await screen.findByRole('button', { name: 'Works' })).toBeInTheDocument();
+});
+
+test('declining the confirmation keeps the session', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  mock(agentApi.authCheck).mockResolvedValue(true);
+  mock(agentApi.listSessions).mockResolvedValue(two);
+  render(<AgentPanel active />);
+  await userEvent.click(await screen.findByRole('button', { name: 'End Grace' }));
+  expect(agentApi.kill).not.toHaveBeenCalled();
+});
+
+test('a seed asks which agent, then starts a session with it', async () => {
+  mock(agentApi.authCheck).mockResolvedValue(true);
+  mock(agentApi.listSessions).mockResolvedValue(two);
+  const seed = { title: 'the good will', prompt: 'About this' };
+  const onSeedDone = vi.fn();
+  render(<AgentPanel active seed={seed} onSeedDone={onSeedDone} />);
+  expect(await screen.findByText(/the good will/)).toBeInTheDocument();
+  expect(screen.queryByTitle('Agent terminal')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'claude' }));
+  expect(agentApi.spawn).toHaveBeenCalledWith('claude', 'C', seed);
+  expect(onSeedDone).toHaveBeenCalled();
 });

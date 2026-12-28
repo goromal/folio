@@ -1,9 +1,11 @@
+/* Covers the reader pane only, so it can stay open beside the agent. */
 .panel {
-  position: fixed;
+  position: absolute;
   right: 0;
   top: 0;
   bottom: 0;
-  width: min(340px, 88vw);
+  width: min(372px, 96%);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -69,7 +71,6 @@
 .textarea {
   width: 100%;
   min-height: 3.5rem;
-  resize: vertical;
   box-sizing: border-box;
   background: var(--bg);
   color: var(--fg);

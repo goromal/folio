@@ -172,3 +172,18 @@ test('shows the other end when this passage is the link target (bidirectional)',
   );
   expect(screen.getAllByText('the categorical imperative').length).toBeGreaterThan(0);
 });
+
+test('offers an agent session only when the host supports it', async () => {
+  setup();
+  expect(screen.queryByRole('button', { name: 'Discuss with agent' })).toBeNull();
+  const onDiscuss = vi.fn();
+  render(
+    <PassagePanel
+      passage={passage} links={[]} linkTargets={[]} onDiscuss={onDiscuss}
+      onAddNote={vi.fn()} onEditNote={vi.fn()} onAddTag={vi.fn()} onRemoveTag={vi.fn()}
+      onDelete={vi.fn()} onClose={vi.fn()} onCreateLink={vi.fn()} onRemoveLink={vi.fn()}
+    />,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Discuss with agent' }));
+  expect(onDiscuss).toHaveBeenCalled();
+});

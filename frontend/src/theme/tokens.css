@@ -45,6 +45,11 @@ body {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
+/* iOS zooms into a focused field whose text is under 16px, and stays zoomed. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
 ::highlight(folio-yellow) { background-color: var(--hl-yellow); }
 ::highlight(folio-green)  { background-color: var(--hl-green); }
 ::highlight(folio-blue)   { background-color: var(--hl-blue); }

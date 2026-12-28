@@ -23,6 +23,12 @@ class LoginIn(BaseModel):
 
 class SpawnIn(BaseModel):
     agent: str = ""
+    title: str = ""
+    prompt: str = ""
+
+
+class TitleIn(BaseModel):
+    title: str = ""
 
 
 def create_agent_router(auth, sessions, secure_cookie=True):
@@ -68,10 +74,22 @@ def create_agent_router(auth, sessions, secure_cookie=True):
         require_auth(request)
         require_csrf(request)
         try:
-            name = sessions.spawn(body.agent)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="unknown agent")
+            name = sessions.spawn(body.agent, title=body.title, prompt=body.prompt)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error))
         return {"name": name}
+
+    @router.put("/sessions/{name}/title")
+    def rename_session(name: str, body: TitleIn, request: Request):
+        require_auth(request)
+        require_csrf(request)
+        try:
+            title = sessions.rename(name, body.title)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="invalid session")
+        except (OSError, subprocess.SubprocessError):
+            raise HTTPException(status_code=404, detail="unknown session")
+        return {"title": title}
 
     @router.delete("/sessions/{name}")
     def kill_session(name: str, request: Request):

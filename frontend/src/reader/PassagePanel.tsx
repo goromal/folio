@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Link, PassageDetail } from '../api/client';
 import { Markdown } from '../markdown/Markdown';
+import { AutoTextarea } from '../ui/AutoTextarea';
 import styles from './PassagePanel.module.css';
 
 export interface LinkTarget {
@@ -16,6 +17,7 @@ export function PassagePanel({
   onAddTag,
   onRemoveTag,
   onDelete,
+  onDiscuss,
   onClose,
   links,
   linkTargets,
@@ -28,6 +30,8 @@ export function PassagePanel({
   onAddTag: (name: string) => void;
   onRemoveTag: (tagId: number) => void;
   onDelete: () => void;
+  /** Start an agent session about this passage; the button is hidden without it. */
+  onDiscuss?: () => void;
   onClose: () => void;
   links: Link[];
   linkTargets: LinkTarget[];
@@ -51,6 +55,11 @@ export function PassagePanel({
           ×
         </button>
       </header>
+      {onDiscuss && (
+        <button className={styles.secondary} onClick={onDiscuss}>
+          Discuss with agent
+        </button>
+      )}
 
       <section className={styles.section}>
         <h3 className={styles.heading}>Notes</h3>
@@ -59,7 +68,7 @@ export function PassagePanel({
           {passage.notes.map((n) =>
             editingId === n.id ? (
               <li key={n.id} className={styles.noteEditing}>
-                <textarea
+                <AutoTextarea
                   aria-label="Edit note"
                   className={styles.textarea}
                   value={editingBody}
@@ -97,7 +106,7 @@ export function PassagePanel({
             ),
           )}
         </ul>
-        <textarea
+        <AutoTextarea
           aria-label="New note"
           className={styles.textarea}
           placeholder="Add a note…"
