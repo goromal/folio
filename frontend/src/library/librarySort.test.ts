@@ -3,7 +3,7 @@ import { authorKey, groupByLetter, sortBooks, titleKey } from './librarySort';
 import type { Book } from '../api/client';
 
 const b = (id: number, title: string, author: string | null = null, extra: Partial<Book> = {}): Book =>
-  ({ id, title, author, shelf_ids: [], ...extra });
+  ({ id, title, author, shelf_ids: [], has_source: true, ...extra });
 
 test('titleKey drops leading articles', () => {
   expect(titleKey('The Republic')).toBe('Republic');

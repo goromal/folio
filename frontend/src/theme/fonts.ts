@@ -1,6 +1,9 @@
 import '@fontsource-variable/literata/wght.css';
+import '@fontsource-variable/literata/wght-italic.css';
 import '@fontsource-variable/eb-garamond/wght.css';
+import '@fontsource-variable/eb-garamond/wght-italic.css';
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
 
 /** Typefaces offered for book text. The faces are bundled (no third-party font host)
  * and the browser only downloads the one in use. `scale` evens out apparent size:

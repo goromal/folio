@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import socket
 import sqlite3
@@ -10,12 +11,12 @@ from fastapi import FastAPI, Depends, UploadFile, File, HTTPException
 from fastapi.responses import StreamingResponse, FileResponse
 from starlette.background import BackgroundTask
 
-from folio_backend import ingest, search as search_mod, store
+from folio_backend import formatting, ingest, search as search_mod, store
 from folio_backend import lease as lease_mod
 from folio_backend.lease import LeaseEnforcementMiddleware
 from folio_backend.db import connect, init_db
 from folio_backend.models import (
-    BookOut, ChapterOut, BlockOut, SearchHit,
+    BookOut, UploadOut, ChapterOut, BlockOut, SearchHit,
     PassageIn, PassageOut, HighlightIn, NoteIn, NoteUpdate, TagIn,
     LinkIn, SummaryIn, SummaryUpdate, FocusIn, PositionIn, PositionOut, ReadingActivityIn, LeaseHolderIn,
     ShelfIn, ShelfOut, BookShelvesIn, DeletionImpactOut,
@@ -50,16 +51,31 @@ def create_app(db_path, static_dir=None):
         return {"status": "ok"}
 
     # ---- books ----
-    @app.post("/books", status_code=201, response_model=BookOut)
-    def upload_book(file: UploadFile = File(...), conn=Depends(db)):
+    def _with_upload(file, fn):
+        """Run fn(path) on the uploaded file, saved to a temp path for its duration."""
         suffix = os.path.splitext(file.filename or "")[1] or ".epub"
         tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
-        tmp.write(file.file.read())
-        tmp.close()
         try:
-            book_id = ingest.ingest_epub(conn, tmp.name)
+            tmp.write(file.file.read())
+            tmp.close()
+            return fn(tmp.name)
         finally:
             os.unlink(tmp.name)
+
+    @app.post("/books", status_code=201, response_model=UploadOut)
+    def upload_book(file: UploadFile = File(...), conn=Depends(db)):
+        book_id, created = _with_upload(file, lambda p: formatting.add_or_refresh(conn, p))
+        return dict(store.list_books(conn, book_id)[0], created=created)
+
+    @app.post("/books/{book_id}/formatting", response_model=BookOut)
+    def refresh_formatting(book_id: int, file: UploadFile = File(...), conn=Depends(db)):
+        """Apply an EPUB's formatting to a book already in the library, in place."""
+        if not store.list_books(conn, book_id):
+            raise HTTPException(404, "book not found")
+        try:
+            _with_upload(file, lambda p: formatting.refresh_from_file(conn, book_id, p))
+        except formatting.NotTheSameBook as e:
+            raise HTTPException(422, str(e))
         return store.list_books(conn, book_id)[0]
 
     @app.get("/books", response_model=list[BookOut])
@@ -129,14 +145,14 @@ def create_app(db_path, static_dir=None):
     def list_blocks(book_id: int, chapter_id: int | None = None, conn=Depends(db)):
         if chapter_id is None:
             rows = conn.execute(
-                "SELECT id, chapter_id, order_idx, type, text FROM blocks "
+                "SELECT id, chapter_id, order_idx, type, text, level, marks FROM blocks "
                 "WHERE book_id = ? ORDER BY order_idx", (book_id,)).fetchall()
         else:
             rows = conn.execute(
-                "SELECT id, chapter_id, order_idx, type, text FROM blocks "
+                "SELECT id, chapter_id, order_idx, type, text, level, marks FROM blocks "
                 "WHERE book_id = ? AND chapter_id = ? ORDER BY order_idx",
                 (book_id, chapter_id)).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r, marks=json.loads(r["marks"] or "[]")) for r in rows]
 
     @app.get("/books/{book_id}/blocks/search", response_model=list[SearchHit])
     def search_blocks_ep(book_id: int, q: str, limit: int = 20, conn=Depends(db)):

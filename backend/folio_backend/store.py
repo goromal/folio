@@ -149,7 +149,8 @@ def list_books(conn, book_id=None):
     """Books with their shelf memberships and last-read time (for library sorts)."""
     where, args = ("WHERE b.id = ?", (book_id,)) if book_id is not None else ("", ())
     rows = conn.execute(
-        "SELECT b.id, b.title, b.author, b.created_at, rp.updated_at AS last_read_at "
+        "SELECT b.id, b.title, b.author, b.created_at, rp.updated_at AS last_read_at, "
+        "EXISTS (SELECT 1 FROM book_sources s WHERE s.book_id = b.id) AS has_source "
         "FROM books b LEFT JOIN reading_position rp ON rp.book_id = b.id "
         f"{where} ORDER BY b.id", args).fetchall()
     shelves = {}

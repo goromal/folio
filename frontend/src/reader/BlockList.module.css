@@ -13,14 +13,24 @@
 }
 /* Stacked headings ("Chapter 2" / "Politics on the Ladder") read as one unit. */
 .block[data-block-type='heading'] + .block[data-block-type='heading'] { margin-top: 0; }
-/* The heading(s) that open a chapter. Heading levels aren't stored, so position is
-   the only thing that tells a chapter title from a section heading. */
-.block[data-block-type='heading']:first-child,
-.block[data-block-type='heading']:first-child + .block[data-block-type='heading'] {
+.block[data-level='1'] { font-size: 1.6em; line-height: 1.2; }
+.block[data-level='2'] { font-size: 1.35em; line-height: 1.25; }
+.block[data-level='3'] { font-size: 1.15em; }
+.block[data-level='4'], .block[data-level='5'], .block[data-level='6'] { font-size: 1em; }
+.block[data-block-type='heading']:first-child { margin-top: 0; }
+
+/* Books added before levels were stored: position is the only thing that tells a
+   chapter title from a section heading. */
+.block[data-block-type='heading']:not([data-level]):first-child,
+.block[data-block-type='heading']:not([data-level]):first-child + .block[data-block-type='heading']:not([data-level]) {
   margin-top: 0;
   font-size: 1.55em;
   line-height: 1.2;
 }
+
+/* Raised and lowered text must not push its line apart from the others. */
+.block sup, .block sub { font-size: 0.7em; line-height: 0; }
+.smallCaps { font-variant-caps: small-caps; }
 
 .block[data-block-type='quote'] {
   padding: 0 1.5em;

@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/books/{book_id}/formatting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Formatting
+         * @description Apply an EPUB's formatting to a book already in the library, in place.
+         */
+        post: operations["refresh_formatting_books__book_id__formatting_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shelves": {
         parameters: {
             query?: never;
@@ -591,6 +611,22 @@ export interface components {
             type: string;
             /** Text */
             text: string;
+            /** Level */
+            level?: number | null;
+            /**
+             * Marks
+             * @default []
+             */
+            marks: [
+                number,
+                number,
+                string
+            ][];
+        };
+        /** Body_refresh_formatting_books__book_id__formatting_post */
+        Body_refresh_formatting_books__book_id__formatting_post: {
+            /** File */
+            file: string;
         };
         /** Body_upload_book_books_post */
         Body_upload_book_books_post: {
@@ -614,6 +650,11 @@ export interface components {
              * @default []
              */
             shelf_ids: number[];
+            /**
+             * Has Source
+             * @default false
+             */
+            has_source: boolean;
         };
         /** BookShelvesIn */
         BookShelvesIn: {
@@ -796,6 +837,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** UploadOut */
+        UploadOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Last Read At */
+            last_read_at?: string | null;
+            /**
+             * Shelf Ids
+             * @default []
+             */
+            shelf_ids: number[];
+            /**
+             * Has Source
+             * @default false
+             */
+            has_source: boolean;
+            /** Created */
+            created: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -873,6 +939,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_formatting_books__book_id__formatting_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_refresh_formatting_books__book_id__formatting_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

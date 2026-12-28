@@ -83,7 +83,7 @@
   .row { grid-template-columns: minmax(0, 1fr) auto; }
   .row .author { grid-column: 1; grid-row: 2; }
   .row .tags { display: none; }
-  .row .actions { grid-column: 2; grid-row: 1 / span 2; }
+  .row .rowActions { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 /* ---- per-book actions + shelf picker ---- */
@@ -130,3 +130,7 @@
 }
 .dialogButtons .dangerFill { background: #c0162c; border-color: #c0162c; color: #fff; }
 .dialogButtons .dangerFill:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.formatBtn { font: 600 0.85em/1 Georgia, serif; }
+.cardFormat { position: absolute; right: 0.4rem; bottom: 0.4rem; }
+.rowActions { min-width: 5.5rem; display: flex; align-items: center; justify-content: flex-end; }

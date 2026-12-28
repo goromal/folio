@@ -61,6 +61,56 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/books/{book_id}/formatting": {
+      "post": {
+        "summary": "Refresh Formatting",
+        "description": "Apply an EPUB's formatting to a book already in the library, in place.",
+        "operationId": "refresh_formatting_books__book_id__formatting_post",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_refresh_formatting_books__book_id__formatting_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/BookOut"
                 }
               }
@@ -1608,6 +1658,38 @@
           "text": {
             "type": "string",
             "title": "Text"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "marks": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": "array",
+            "title": "Marks",
+            "default": []
           }
         },
         "type": "object",
@@ -1619,6 +1701,20 @@
           "text"
         ],
         "title": "BlockOut"
+      },
+      "Body_refresh_formatting_books__book_id__formatting_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_refresh_formatting_books__book_id__formatting_post"
       },
       "Body_upload_book_books_post": {
         "properties": {
@@ -1684,6 +1780,11 @@
             "type": "array",
             "title": "Shelf Ids",
             "default": []
+          },
+          "has_source": {
+            "type": "boolean",
+            "title": "Has Source",
+            "default": false
           }
         },
         "type": "object",
@@ -2210,6 +2311,75 @@
           "name"
         ],
         "title": "TagIn"
+      },
+      "UploadOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          },
+          "shelf_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Shelf Ids",
+            "default": []
+          },
+          "has_source": {
+            "type": "boolean",
+            "title": "Has Source",
+            "default": false
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created"
+        ],
+        "title": "UploadOut"
       },
       "ValidationError": {
         "properties": {

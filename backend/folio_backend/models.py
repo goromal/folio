@@ -9,6 +9,13 @@ class BookOut(BaseModel):
     created_at: Optional[str] = None
     last_read_at: Optional[str] = None
     shelf_ids: list[int] = []
+    # The original EPUB is stored, i.e. the text has its formatting.
+    has_source: bool = False
+
+
+class UploadOut(BookOut):
+    # False when the EPUB was already in the library: its formatting was refreshed.
+    created: bool
 
 
 class ShelfIn(BaseModel):
@@ -39,6 +46,8 @@ class BlockOut(BaseModel):
     order_idx: int
     type: str
     text: str
+    level: Optional[int] = None
+    marks: list[tuple[int, int, str]] = []
 
 
 class SearchHit(BaseModel):

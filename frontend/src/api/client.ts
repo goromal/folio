@@ -3,6 +3,7 @@ import type { components } from './schema';
 export type Book = components['schemas']['BookOut'];
 export type Shelf = components['schemas']['ShelfOut'];
 export type Chapter = components['schemas']['ChapterOut'] & { first_block_id: number | null };
+export type Upload = components['schemas']['UploadOut'];
 export type Block = components['schemas']['BlockOut'];
 export type Passage = components['schemas']['PassageOut'];
 export interface Highlight { id: number; color: string }
@@ -82,7 +83,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     window.dispatchEvent(new CustomEvent(LOCKED_EVENT));
     throw new Error('read-only: acquire the lease to edit');
   }
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    let why = res.statusText;
+    try {
+      const { detail } = (await res.json()) as { detail?: unknown };
+      if (typeof detail === 'string') why = detail;
+    } catch { /* not a JSON error body */ }
+    throw new Error(`${res.status} ${why}`);
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -96,7 +104,13 @@ export const api = {
   uploadBook: (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
-    return req<Book>('/books', { method: 'POST', body: fd });
+    return req<Upload>('/books', { method: 'POST', body: fd });
+  },
+  /** Apply an EPUB's formatting to a book already in the library; annotations stay. */
+  refreshFormatting: (id: number, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return req<Book>(`/books/${id}/formatting`, { method: 'POST', body: fd });
   },
   getDeletionImpact: (id: number) => req<DeletionImpact>(`/books/${id}/deletion-impact`),
   deleteBook: (id: number, confirmTitle: string) =>

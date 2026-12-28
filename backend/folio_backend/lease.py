@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from starlette.responses import JSONResponse
 
-from folio_backend.db import connect
+from folio_backend.db import connect, init_db
 
 
 def _now():
@@ -88,12 +88,18 @@ def validate_db(path):
 
 def swap_database(db_path, source_path):
     """Atomically replace db_path with the SQLite file at source_path.
-    Copies into the same directory then os.replace (atomic within one filesystem)."""
+    Copies into the same directory then os.replace (atomic within one filesystem).
+    The copy is upgraded first: it may come from a machine running an older folio."""
     dst_dir = os.path.dirname(os.path.abspath(db_path)) or "."
     fd, tmp = tempfile.mkstemp(dir=dst_dir, suffix=".swap")
     os.close(fd)
     try:
         shutil.copyfile(source_path, tmp)
+        conn = connect(tmp)
+        try:
+            init_db(conn)
+        finally:
+            conn.close()
         os.replace(tmp, db_path)
     except BaseException:
         if os.path.exists(tmp):

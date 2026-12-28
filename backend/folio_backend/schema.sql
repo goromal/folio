@@ -37,13 +37,22 @@ CREATE TABLE IF NOT EXISTS blocks (
     chapter_id INTEGER REFERENCES chapters(id) ON DELETE SET NULL,
     order_idx  INTEGER NOT NULL,
     type       TEXT NOT NULL,
-    text       TEXT NOT NULL
+    text       TEXT NOT NULL,
+    level      INTEGER, -- headings: 1 = most prominent; NULL = unknown
+    marks      TEXT     -- JSON [[start, end, kind], ...] over text, in UTF-16 units
 );
 CREATE INDEX IF NOT EXISTS idx_blocks_book_order ON blocks(book_id, order_idx);
 -- Chapter-scoped block lookups (get_blocks by chapter; the toc first_block_id
 -- subquery). Without this, first_block_id scans the whole blocks table once per
 -- chapter — ~42s for the 1,189-chapter Bible.
 CREATE INDEX IF NOT EXISTS idx_blocks_chapter_order ON blocks(chapter_id, order_idx);
+
+-- The uploaded EPUB, kept so formatting can be re-derived later.
+CREATE TABLE IF NOT EXISTS book_sources (
+    book_id  INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    data     BLOB NOT NULL,
+    added_at TEXT NOT NULL
+);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS blocks_fts USING fts5(
     text, content='blocks', content_rowid='id'
