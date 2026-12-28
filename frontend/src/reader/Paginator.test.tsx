@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { Paginator, type PaginatorHandle } from './Paginator';
@@ -144,6 +144,37 @@ test('re-paginates when the reader text size changes', async () => {
     for (const prop of ['clientWidth', 'scrollWidth']) {
       delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop];
     }
+  }
+});
+
+test('goToBlock lands on the right page when starting from a later page', () => {
+  // Block 2 starts on the second page. Rects are live, so both move with the translate.
+  const ref = createRef<PaginatorHandle>();
+  const orig = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const flow = this.closest<HTMLElement>('[data-folio-flow]');
+    const shift = Number(/translateX\((-?\d+)px\)/.exec(flow?.style.transform ?? '')?.[1] ?? 0);
+    const x = this.dataset.blockId === '2' ? 400 : 0;
+    return new DOMRect(x + shift, 0, 400, 100);
+  };
+  vi.stubGlobal('DOMRect', class { constructor(public left: number, public top: number, public width: number, public height: number) {} get right() { return this.left + this.width; } });
+  try {
+    withLayout(400, 2000, () => {
+      render(
+        <Paginator ref={ref} resetKey={1}>
+          <p data-block-id="1">one</p>
+          <p data-block-id="2">two</p>
+        </Paginator>,
+      );
+      const next = screen.getByRole('button', { name: /next page/i });
+      for (let i = 0; i < 3; i++) fireEvent.click(next);
+      expect(screen.getByText('4 / 5')).toBeInTheDocument();
+      act(() => ref.current!.goToBlock(2));
+      expect(screen.getByText('2 / 5')).toBeInTheDocument();
+    });
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = orig;
+    vi.unstubAllGlobals();
   }
 });
 

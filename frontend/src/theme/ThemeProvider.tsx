@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { readerFont, type ReaderFontId } from './fonts';
 
 type Theme = 'light' | 'dark';
 
@@ -7,6 +8,8 @@ interface ThemeCtx {
   setTheme: (t: Theme) => void;
   fontSize: number;
   setFontSize: (n: number) => void;
+  font: ReaderFontId;
+  setFont: (f: ReaderFontId) => void;
 }
 
 const Ctx = createContext<ThemeCtx | null>(null);
@@ -17,6 +20,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
   const [fontSize, setFontSize] = useState<number>(
     () => Number(localStorage.getItem('folio-fs')) || 18,
+  );
+  const [font, setFont] = useState<ReaderFontId>(
+    () => readerFont(localStorage.getItem('folio-font')).id,
   );
 
   useEffect(() => {
@@ -29,8 +35,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('folio-fs', String(fontSize));
   }, [fontSize]);
 
+  useEffect(() => {
+    const { stack, scale } = readerFont(font);
+    document.documentElement.style.setProperty('--reader-font', stack);
+    document.documentElement.style.setProperty('--reader-font-scale', String(scale));
+    localStorage.setItem('folio-font', font);
+  }, [font]);
+
   return (
-    <Ctx.Provider value={{ theme, setTheme, fontSize, setFontSize }}>
+    <Ctx.Provider value={{ theme, setTheme, fontSize, setFontSize, font, setFont }}>
       {children}
     </Ctx.Provider>
   );

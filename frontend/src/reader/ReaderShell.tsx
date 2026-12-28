@@ -11,6 +11,7 @@ import { paintHighlights } from './highlights';
 import { anchorToRange, type PassageAnchor } from './anchors';
 import { passageText } from './passageText';
 import { useTheme } from '../theme/ThemeProvider';
+import { READER_FONTS, type ReaderFontId } from '../theme/fonts';
 import type { HighlightColor } from './highlights';
 import styles from './ReaderShell.module.css';
 
@@ -34,7 +35,7 @@ export function ReaderShell() {
 
   const flowRef = useRef<HTMLDivElement>(null);
   const selection = useSelectionAnchor(flowRef);
-  const { fontSize } = useTheme(); // a text-size change has to re-paginate
+  const { fontSize, font, setFont } = useTheme(); // a size or typeface change has to re-paginate
 
   const navigate = useNavigate();
   const paginatorRef = useRef<PaginatorHandle>(null);
@@ -310,6 +311,16 @@ export function ReaderShell() {
           >
             ☰
           </button>
+          <select
+            className={styles.fontPicker}
+            aria-label="Reading font"
+            value={font}
+            onChange={(e) => setFont(e.target.value as ReaderFontId)}
+          >
+            {READER_FONTS.map((f) => (
+              <option key={f.id} value={f.id}>{f.label}</option>
+            ))}
+          </select>
           <RouterLink to={`/book/${id}/notes`} className={styles.notesLink}>
             Notes
           </RouterLink>
@@ -321,6 +332,7 @@ export function ReaderShell() {
             resetKey={activeChapter}
             onPageBlock={onPageTurn}
             fontSize={fontSize}
+            font={font}
           >
             <BlockList blocks={blocks} flashBlockId={flashBlock} />
           </Paginator>

@@ -19,14 +19,19 @@ export const Paginator = forwardRef<
     /** Reader text size (px). Passed in rather than read from ThemeProvider so the
      * Paginator stays context-free; a change re-paginates. */
     fontSize?: number;
+    /** Reader typeface id; like fontSize, a change re-paginates. */
+    font?: string;
   }
->(function Paginator({ children, resetKey, onPageBlock, fontSize }, ref) {
+>(function Paginator({ children, resetKey, onPageBlock, fontSize, font }, ref) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [stride, setStride] = useState(0);
   const [colWidth, setColWidth] = useState(0);
+  // The block the reader is holding their place by: the last jump target, or the top
+  // of the page last turned to. Null until either happens in this chapter.
+  const placeRef = useRef<number | null>(null);
 
   const measure = useCallback(() => {
     const vp = viewportRef.current;
@@ -73,8 +78,9 @@ export const Paginator = forwardRef<
   }, [page, stride]);
 
   const reportPageBlock = useCallback(() => {
-    if (!onPageBlock) return;
-    onPageBlock(currentTopBlock());
+    const block = currentTopBlock();
+    placeRef.current = block;
+    onPageBlock?.(block);
   }, [onPageBlock, currentTopBlock]);
 
   // Report the page's top block ONLY after a user-initiated page turn, never after a
@@ -90,6 +96,7 @@ export const Paginator = forwardRef<
 
   // Reset to the first page when the content changes (chapter switch).
   useLayoutEffect(() => {
+    placeRef.current = null;
     setPage(0);
     measure();
   }, [resetKey, measure]);
@@ -172,29 +179,30 @@ export const Paginator = forwardRef<
 
   const goToBlock = useCallback(
     (blockId: number) => {
+      placeRef.current = blockId;
       const flow = flowRef.current;
       const vp = viewportRef.current;
       if (!flow || !vp) return;
       const el = flow.querySelector(`[data-block-id="${blockId}"]`) as HTMLElement | null;
       const gap = parseFloat(getComputedStyle(flow).columnGap) || 0;
       const s = vp.clientWidth + gap;
-      // x within untranslated content = element x in the translated flow plus
-      // the current translate (page*stride).
+      // x within the content. Both rects carry the flow's current translate, so it
+      // cancels out; adding page*stride here would overshoot from any page but 0.
       if (!el) return;
       if (s <= 0) return; // no layout (jsdom) -> no-op
-      const x = el.getBoundingClientRect().left - flow.getBoundingClientRect().left + page * stride;
+      const x = el.getBoundingClientRect().left - flow.getBoundingClientRect().left;
       // Count pages from live layout, not the (possibly stale) pageCount state: on a
       // fresh chapter+restore the measure() that sets pageCount may not have committed
       // yet, and clamping the target against a stale count of 1 would pin us to page 0.
       const count = computePageCount(flow.scrollWidth + gap, s);
       setPage(clampPage(Math.floor(x / s), count));
     },
-    [page, stride],
+    [],
   );
 
   useImperativeHandle(ref, () => ({ goToBlock }), [goToBlock]);
 
-  // Re-paginate when the reader's text size changes. Nothing else notices: the
+  // Re-paginate when the reader's text size or typeface changes. Nothing else notices: the
   // ResizeObserver watches the viewport, whose box is unchanged by a font-size change,
   // and the column width is derived from that same width — so without this the reflow
   // silently invalidates pageCount (the total stops matching the content).
@@ -211,10 +219,24 @@ export const Paginator = forwardRef<
       if (anchor != null) goToBlock(anchor);
     });
     return () => cancelAnimationFrame(raf);
-    // Deliberately keyed on fontSize alone: this must run when the text resizes, not
+    // Deliberately keyed on the type settings alone: this must run when they change, not
     // every time a page turn gives goToBlock/currentTopBlock a new identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontSize]);
+  }, [fontSize, font]);
+
+  // A bundled face arrives after the text is first laid out in its fallback, and the
+  // swap reflows the chapter. Re-paginate, and return to the block held in placeRef:
+  // by now the old layout is gone, so the page itself can't say where the reader was.
+  useEffect(() => {
+    const fonts = document.fonts;
+    if (!fonts?.addEventListener) return; // jsdom
+    const onLoaded = () => {
+      measure();
+      if (placeRef.current != null) goToBlock(placeRef.current);
+    };
+    fonts.addEventListener('loadingdone', onLoaded);
+    return () => fonts.removeEventListener('loadingdone', onLoaded);
+  }, [measure, goToBlock]);
 
   return (
     <div className={styles.pager}>

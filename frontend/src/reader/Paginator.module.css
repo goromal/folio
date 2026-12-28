@@ -7,7 +7,8 @@
   height: 100%;
   column-gap: 2rem;
   column-fill: auto;
-  font-size: var(--reader-fs);
+  font-family: var(--reader-font);
+  font-size: calc(var(--reader-fs) * var(--reader-font-scale));
   line-height: 1.6;
   /* Deliberately NOT transitioned. The flow is the whole chapter in one multi-column
      box — measured at 267,849px wide (718 pages) for the largest chapter in the
