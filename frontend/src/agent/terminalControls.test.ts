@@ -160,8 +160,8 @@ test('touch-drag scrolls with tmux Ctrl+wheel events, never keystrokes', () => {
   const { iframe, cleanup, helper, term } = setupTerminal();
   const keys = recordKeys(helper);
   const doc = iframe.contentDocument!;
-  const up = '\x1b[<80;1;1M';
-  const down = '\x1b[<81;1;1M';
+  const up = '\x1b[<80;40;12M';
+  const down = '\x1b[<81;40;12M';
 
   // No .xterm-screen in the fake, so one line is the 16px fallback.
   touch(doc, 'touchstart', 100, 0);
