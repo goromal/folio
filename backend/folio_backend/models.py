@@ -40,6 +40,18 @@ class ChapterOut(BaseModel):
     first_block_id: Optional[int] = None
 
 
+class ImageOut(BaseModel):
+    src: str
+    width: int   # natural size, px
+    height: int
+    css_width: Optional[str] = None  # the width the book asks for: "30%", "12em", "80px"
+    alt: str
+    # Inline: in the text at character `off`. Otherwise on its own, before the text
+    # (off = 0) or after it.
+    off: int
+    inline: bool
+
+
 class BlockOut(BaseModel):
     id: int
     chapter_id: Optional[int]
@@ -48,6 +60,7 @@ class BlockOut(BaseModel):
     text: str
     level: Optional[int] = None
     marks: list[tuple[int, int, str]] = []
+    images: list[ImageOut] = []
 
 
 class SearchHit(BaseModel):

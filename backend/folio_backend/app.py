@@ -7,11 +7,11 @@ import tempfile
 
 import httpx
 
-from fastapi import FastAPI, Depends, UploadFile, File, HTTPException
+from fastapi import FastAPI, Depends, UploadFile, File, HTTPException, Response
 from fastapi.responses import StreamingResponse, FileResponse
 from starlette.background import BackgroundTask
 
-from folio_backend import formatting, ingest, search as search_mod, store
+from folio_backend import epub_images, formatting, ingest, search as search_mod, store
 from folio_backend import lease as lease_mod
 from folio_backend.lease import LeaseEnforcementMiddleware
 from folio_backend.db import connect, init_db
@@ -25,7 +25,10 @@ from folio_backend.view import ViewState, focus_event_stream, ChangeBroadcastMid
 
 
 def create_app(db_path, static_dir=None):
-    init_db(connect(db_path))
+    conn = connect(db_path)
+    init_db(conn)
+    formatting.update_stored(conn)
+    conn.close()
     app = FastAPI(title="folio-backend")
     app.state.db_path = db_path
     app.state.view = ViewState()
@@ -152,7 +155,26 @@ def create_app(db_path, static_dir=None):
                 "SELECT id, chapter_id, order_idx, type, text, level, marks FROM blocks "
                 "WHERE book_id = ? AND chapter_id = ? ORDER BY order_idx",
                 (book_id, chapter_id)).fetchall()
-        return [dict(r, marks=json.loads(r["marks"] or "[]")) for r in rows]
+        images = store.images_by_block(conn, book_id, chapter_id)
+        return [dict(r, marks=json.loads(r["marks"] or "[]"), images=images.get(r["id"], []))
+                for r in rows]
+
+    @app.get("/books/{book_id}/images/{image_id}", response_class=Response)
+    def get_image(book_id: int, image_id: int, conn=Depends(db)):
+        """A picture, read out of the book's stored EPUB."""
+        row = conn.execute("SELECT path, media_type FROM book_images "
+                           "WHERE id = ? AND book_id = ?", (image_id, book_id)).fetchone()
+        if row is None:
+            raise HTTPException(404, "image not found")
+        return Response(
+            epub_images.read_from_source(conn, book_id, row["path"]),
+            media_type=row["media_type"],
+            headers={
+                # The URL carries the file's checksum, so what it names never changes.
+                "Cache-Control": "private, max-age=31536000, immutable",
+                # An SVG opened on its own could otherwise run scripts as folio.
+                "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+                "X-Content-Type-Options": "nosniff"})
 
     @app.get("/books/{book_id}/blocks/search", response_model=list[SearchHit])
     def search_blocks_ep(book_id: int, q: str, limit: int = 20, conn=Depends(db)):

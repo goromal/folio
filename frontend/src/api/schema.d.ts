@@ -146,6 +146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/books/{book_id}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Image
+         * @description A picture, read out of the book's stored EPUB.
+         */
+        get: operations["get_image_books__book_id__images__image_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/books/{book_id}/blocks/search": {
         parameters: {
             query?: never;
@@ -622,6 +642,11 @@ export interface components {
                 number,
                 string
             ][];
+            /**
+             * Images
+             * @default []
+             */
+            images: components["schemas"]["ImageOut"][];
         };
         /** Body_refresh_formatting_books__book_id__formatting_post */
         Body_refresh_formatting_books__book_id__formatting_post: {
@@ -708,6 +733,23 @@ export interface components {
              * @default yellow
              */
             color: string;
+        };
+        /** ImageOut */
+        ImageOut: {
+            /** Src */
+            src: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Css Width */
+            css_width?: string | null;
+            /** Alt */
+            alt: string;
+            /** Off */
+            off: number;
+            /** Inline */
+            inline: boolean;
         };
         /** LinkIn */
         LinkIn: {
@@ -1196,6 +1238,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BlockOut"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_image_books__book_id__images__image_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -22,7 +22,8 @@ def connect(db_path):
 
 # Columns added to tables that existing databases already have (CREATE TABLE IF NOT
 # EXISTS leaves those alone).
-_ADDED_COLUMNS = (("blocks", "level", "INTEGER"), ("blocks", "marks", "TEXT"))
+_ADDED_COLUMNS = (("blocks", "level", "INTEGER"), ("blocks", "marks", "TEXT"),
+                  ("book_sources", "version", "INTEGER NOT NULL DEFAULT 1"))
 
 
 def init_db(conn):

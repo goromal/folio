@@ -258,3 +258,20 @@ def delete_link(conn, link_id):
 def delete_summary(conn, summary_id):
     conn.execute("DELETE FROM summaries WHERE id = ?", (summary_id,))
     conn.commit()
+
+
+def images_by_block(conn, book_id, chapter_id=None):
+    """{block id: [picture, ...]} for a book, or one of its chapters."""
+    sql = ("SELECT i.* FROM book_images i JOIN blocks b ON b.id = i.block_id "
+           "WHERE i.book_id = ?")
+    params = [book_id]
+    if chapter_id is not None:
+        sql += " AND b.chapter_id = ?"
+        params.append(chapter_id)
+    out = {}
+    for r in conn.execute(sql + " ORDER BY i.order_idx", params):
+        out.setdefault(r["block_id"], []).append({
+            "src": f"/books/{book_id}/images/{r['id']}?v={r['crc']:08x}",
+            **{k: r[k] for k in ("width", "height", "css_width", "alt", "off")},
+            "inline": bool(r["inline"])})
+    return out

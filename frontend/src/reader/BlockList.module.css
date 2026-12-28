@@ -44,3 +44,8 @@
   padding-left: 1.5em;
   text-indent: -1.5em;
 }
+
+/* A picture before a section heading usually ends the section above. (Low-level headings
+   are more often its caption.) */
+.block[data-level='1'] > span:first-child, .block[data-level='2'] > span:first-child,
+.block[data-level='3'] > span:first-child { margin-bottom: 1.6em; }

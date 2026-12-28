@@ -14,7 +14,12 @@ from ebooklib import epub
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, PreformattedString
 
+from folio_backend.epub_images import Image, ImageFinder
 from folio_backend.epub_style import Style, StyleSheet
+
+# What this ingester takes from an EPUB. Raise it when that grows, and books whose EPUB
+# is stored are brought up to date at the next start (formatting.update_stored).
+VERSION = 2  # 1: headings and marks; 2: pictures
 
 # Leaf blocks: their whole text becomes one block. A <p> takes the type of
 # its context (para, or list/quote when inside <li>/<blockquote>).
@@ -24,11 +29,12 @@ LEAF_TAGS = {"p": None, "h1": "heading", "h2": "heading", "h3": "heading",
 CONTEXT_TAGS = {"li": "list", "blockquote": "quote"}
 INLINE_TAGS = {
     "a", "abbr", "b", "bdi", "bdo", "big", "br", "cite", "code", "dfn", "em",
-    "font", "i", "img", "kbd", "mark", "q", "rp", "rt", "ruby", "s", "samp",
+    "font", "i", "kbd", "mark", "q", "rp", "rt", "ruby", "s", "samp",
     "small", "span", "strike", "strong", "sub", "sup", "time", "tt", "u",
     "var", "wbr",
 }
-SKIP_TAGS = {"head", "script", "style", "title", "svg", "math", "template"}
+IMAGE_TAGS = {"img", "svg"}
+SKIP_TAGS = {"head", "script", "style", "title", "math", "template"}
 # Converted (e.g. Kindle->EPUB) books mark headings as <div class="heading_x">.
 _HEADING_CLASS = re.compile(r"heading|^(?:chapter[-_]?)?title$|^h[1-6]$", re.I)
 
@@ -55,6 +61,17 @@ class Block:
     marks: list = field(default_factory=list)
     level: Optional[int] = None  # headings: 1 = most prominent
     size: float = 1.0            # smallest text size in the block
+    images: list = field(default_factory=list)  # [Placed], in reading order
+
+
+@dataclass
+class Placed:
+    """A picture's place in a block: in the line at character `off`, or on its own
+    before (off = 0) or after (off = length) the text. Pictures add no text, so nothing
+    that counts characters has to know about them."""
+    image: Image
+    off: int
+    inline: bool = False
 
 
 @dataclass
@@ -70,31 +87,38 @@ class ParsedBook:
     chapters: list
 
 
-def _runs(el, style, css):
-    """[(raw text, Style)] of `el`. Inline tags join without a separator (so a drop
+def _runs(el, style, css, find):
+    """[(raw text or Image, Style)] of `el`. Inline tags join without a separator (so a drop
     cap <span>T</span>he reads "The"); <br> and block boundaries become spaces."""
     out = []
     for c in el.children:
         if isinstance(c, NavigableString):
             if not isinstance(c, PreformattedString):  # comments, PIs, doctype
                 out.append((str(c), style))
+        elif c.name in IMAGE_TAGS:
+            if image := find(c):
+                out.append((image, style))
         elif c.name in SKIP_TAGS:
             continue
         elif c.name == "br":
             out.append((" ", style))
         elif c.name in INLINE_TAGS:
-            out.extend(_runs(c, css.style(c, style), css))
+            out.extend(_runs(c, css.style(c, style), css, find))
         else:
             out.append((" ", style))
-            out.extend(_runs(c, css.style(c, style), css))
+            out.extend(_runs(c, css.style(c, style), css, find))
             out.append((" ", style))
     return out
 
 
 def _styled_text(runs):
-    """Whitespace-normalized text (as _norm would give) and each character's Style."""
-    chars, styles = [], []
+    """Whitespace-normalized text (as _norm would give), each character's Style, and
+    [(Image, character index)]."""
+    chars, styles, images = [], [], []
     for text, style in runs:
+        if isinstance(text, Image):
+            images.append((text, len(chars)))
+            continue
         for ch in text:
             if ch.isspace():
                 if not chars or chars[-1] == " ":
@@ -105,7 +129,7 @@ def _styled_text(runs):
     if chars and chars[-1] == " ":
         chars.pop()
         styles.pop()
-    return "".join(chars), styles
+    return "".join(chars), styles, images
 
 
 _MARKS = (("i", lambda s: s.italic), ("b", lambda s: s.bold), ("sc", lambda s: s.caps),
@@ -140,17 +164,28 @@ def _context_kind(el, kind):
     return kind
 
 
-def _extract_blocks(root, css):
-    """Ordered Blocks for a document. Walks the tree rather than matching a tag
+def _extract_blocks(root, css, find):
+    """Ordered Blocks for a document, and any pictures left over after the last (all of
+    them, when there is no text). `find` turns a picture element into an Image or None. Walks the tree rather than matching a tag
     allowlist, so text in generic containers (<div>, <td>, ...) is kept; each run
     of inline content between block boundaries is a block."""
     blocks = []
+    waiting = []  # pictures since the last text: they go before the next
 
     def emit(kind, runs, level=None):
-        text, styles = _styled_text(runs)
-        if text:
-            size = min(s.size for ch, s in zip(text, styles) if ch != " ")
-            blocks.append(Block(kind, text, _marks(text, styles), level, size))
+        text, styles, images = _styled_text(runs)
+        if not text:
+            waiting.extend(image for image, _ in images)
+            return
+        placed = [Placed(image, 0) for image in waiting]
+        waiting.clear()
+        for image, at in images:
+            if image.fits_in_line:
+                placed.append(Placed(image, min(at, len(text)), inline=True))
+            else:
+                placed.append(Placed(image, len(text) if at else 0))
+        size = min(s.size for ch, s in zip(text, styles) if ch != " ")
+        blocks.append(Block(kind, text, _marks(text, styles), level, size, placed))
 
     def walk(el, kind, style):
         run = []
@@ -158,26 +193,29 @@ def _extract_blocks(root, css):
             if isinstance(c, NavigableString):
                 if not isinstance(c, PreformattedString):
                     run.append((str(c), style))
+            elif c.name in IMAGE_TAGS:
+                if image := find(c):
+                    run.append((image, style))
             elif c.name in SKIP_TAGS:
                 continue
             elif c.name == "br":
                 run.append((" ", style))
             elif c.name in INLINE_TAGS:
-                run.extend(_runs(c, css.style(c, style), css))
+                run.extend(_runs(c, css.style(c, style), css, find))
             else:
                 emit(kind, run)
                 run = []
                 inner = css.style(c, style)
                 if c.name in LEAF_TAGS:
                     tag_kind = LEAF_TAGS[c.name]
-                    emit(tag_kind or kind, _runs(c, inner, css),
+                    emit(tag_kind or kind, _runs(c, inner, css, find),
                          int(c.name[1]) if tag_kind else None)
                 else:
                     walk(c, _context_kind(c, kind), inner)
         emit(kind, run)
 
     walk(root, "para", css.style(root, Style()))
-    return blocks
+    return blocks, waiting
 
 
 # A paragraph set this much larger than the body text is a heading in disguise,
@@ -265,6 +303,7 @@ def parse_epub(path):
     book = epub.read_epub(path)
     toc = _toc_titles(book)
     css_cache = {}
+    finder = ImageFinder(path)
     docs = []
     for idref, linear in book.spine:
         item = book.get_item_with_id(idref)
@@ -277,15 +316,18 @@ def parse_epub(path):
         if "nav" in (getattr(item, "properties", None) or []):
             continue
         soup = BeautifulSoup(item.get_content(), "html.parser")
-        docs.append((item.get_name(),
-                     _extract_blocks(soup.body or soup, _stylesheet(book, item, css_cache))))
-    _assign_headings([b for _, blocks in docs for b in blocks])
+        name, css = item.get_name(), _stylesheet(book, item, css_cache)
+        docs.append((name, *_extract_blocks(
+            soup.body or soup, css, lambda el: finder.image(name, el, css))))
+    finder.close()
+    _assign_headings([b for _, blocks, _ in docs for b in blocks])
 
     chapters = []
     current = None  # opened lazily, so docs with no text add no chapter
     chap_title = None
     chap_from_toc = False
-    for name, blocks in docs:
+    carried = []  # pictures from documents without text (cover, plates)
+    for name, blocks, images in docs:
         title = _lookup_title(toc, name)
         # A doc the TOC doesn't list (e.g. a split-off part, per-chapter
         # endnotes) continues the TOC chapter before it.
@@ -298,28 +340,52 @@ def parse_epub(path):
             current = ParsedChapter(chap_title, [])
             chapters.append(current)
         if blocks:
+            blocks[0].images[:0] = [Placed(image, 0) for image in carried]
+            carried = []
             current.blocks.extend(blocks)
-    return ParsedBook(_meta(book, "title", Path(path).stem), _meta(book, "creator"), chapters)
+        if current is not None:
+            last = current.blocks[-1]
+            last.images.extend(Placed(image, len(last.text)) for image in images)
+        else:
+            carried.extend(images)
+    if carried and chapters:
+        last = chapters[-1].blocks[-1]
+        last.images.extend(Placed(image, len(last.text)) for image in carried)
+    return ParsedBook(_meta(book, "title") or Path(str(path)).stem, _meta(book, "creator"), chapters)
+
+
+def _utf16(text, off):
+    """A character offset in UTF-16 units, the unit every passage anchor uses (they come
+    from the browser). Differs from Python's only past U+FFFF."""
+    return off + sum(ord(c) > 0xFFFF for c in text[:off])
 
 
 def _marks_json(text, marks):
-    """Marks as stored: offsets in UTF-16 units, the unit every passage anchor uses
-    (they come from the browser). Differs from Python's only past U+FFFF."""
+    """Marks as stored."""
     if not marks:
         return None
-    if any(ord(c) > 0xFFFF for c in text):
-        at = [0]
-        for c in text:
-            at.append(at[-1] + (2 if ord(c) > 0xFFFF else 1))
-        marks = [(at[a], at[b], kind) for a, b, kind in marks]
+    if not text.isascii():
+        marks = [(_utf16(text, a), _utf16(text, b), kind) for a, b, kind in marks]
     return json.dumps(marks, separators=(",", ":"))
+
+
+def save_images(conn, book_id, placed):
+    """Replace the book's pictures. `placed` is [(block id, block text, Placed)]."""
+    conn.execute("DELETE FROM book_images WHERE book_id = ?", (book_id,))
+    conn.executemany(
+        "INSERT INTO book_images (book_id, block_id, order_idx, off, inline, path, "
+        "media_type, crc, width, height, css_width, alt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(book_id, block_id, i, _utf16(text, p.off), p.inline, p.image.path,
+          p.image.media_type, p.image.crc, p.image.width, p.image.height,
+          p.image.css_width, p.image.alt)
+         for i, (block_id, text, p) in enumerate(placed)])
 
 
 def save_source(conn, book_id, data):
     """Keep the EPUB itself (inside the DB, so it is backed up, travels between
     machines and is deleted with the book)."""
-    conn.execute("INSERT OR REPLACE INTO book_sources (book_id, data, added_at) VALUES (?,?,?)",
-                 (book_id, data, _now()))
+    conn.execute("INSERT OR REPLACE INTO book_sources (book_id, data, added_at, version) "
+                 "VALUES (?,?,?,?)", (book_id, data, _now(), VERSION))
 
 
 def ingest_epub(conn, path):
@@ -340,17 +406,20 @@ def insert_book(conn, parsed, data, source_hash):
         (parsed.title, parsed.author, source_hash, _now()))
     book_id = cur.lastrowid
     order = 0
+    placed = []
     for chap_order, chapter in enumerate(parsed.chapters):
         chapter_id = conn.execute(
             "INSERT INTO chapters (book_id, title, order_idx, parent_id) "
             "VALUES (?,?,?,NULL)", (book_id, chapter.title, chap_order)).lastrowid
         for b in chapter.blocks:
-            conn.execute(
+            block_id = conn.execute(
                 "INSERT INTO blocks (book_id, chapter_id, order_idx, type, text, level, marks) "
                 "VALUES (?,?,?,?,?,?,?)",
                 (book_id, chapter_id, order, b.kind, b.text, b.level,
-                 _marks_json(b.text, b.marks)))
+                 _marks_json(b.text, b.marks))).lastrowid
+            placed += [(block_id, b.text, p) for p in b.images]
             order += 1
+    save_images(conn, book_id, placed)
     save_source(conn, book_id, data)
     conn.commit()
     return book_id

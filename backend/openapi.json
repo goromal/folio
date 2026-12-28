@@ -417,6 +417,48 @@
         }
       }
     },
+    "/books/{book_id}/images/{image_id}": {
+      "get": {
+        "summary": "Get Image",
+        "description": "A picture, read out of the book's stored EPUB.",
+        "operationId": "get_image_books__book_id__images__image_id__get",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Book Id"
+            }
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/books/{book_id}/blocks/search": {
       "get": {
         "summary": "Search Blocks Ep",
@@ -1690,6 +1732,14 @@
             "type": "array",
             "title": "Marks",
             "default": []
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ImageOut"
+            },
+            "type": "array",
+            "title": "Images",
+            "default": []
           }
         },
         "type": "object",
@@ -1940,6 +1990,55 @@
         },
         "type": "object",
         "title": "HighlightIn"
+      },
+      "ImageOut": {
+        "properties": {
+          "src": {
+            "type": "string",
+            "title": "Src"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "css_width": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Css Width"
+          },
+          "alt": {
+            "type": "string",
+            "title": "Alt"
+          },
+          "off": {
+            "type": "integer",
+            "title": "Off"
+          },
+          "inline": {
+            "type": "boolean",
+            "title": "Inline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "src",
+          "width",
+          "height",
+          "alt",
+          "off",
+          "inline"
+        ],
+        "title": "ImageOut"
       },
       "LinkIn": {
         "properties": {

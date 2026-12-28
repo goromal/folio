@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from starlette.responses import JSONResponse
 
+from folio_backend import formatting
 from folio_backend.db import connect, init_db
 
 
@@ -98,6 +99,7 @@ def swap_database(db_path, source_path):
         conn = connect(tmp)
         try:
             init_db(conn)
+            formatting.update_stored(conn)
         finally:
             conn.close()
         os.replace(tmp, db_path)

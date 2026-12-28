@@ -22,6 +22,7 @@ Env vars: `FOLIO_DB` (default `/var/lib/folio/folio.db`), `FOLIO_HOST`
 - `POST /books` (EPUB upload; if the book is already in the library, refreshes its formatting in place and returns `created: false`) · `POST /books/{id}/formatting` (apply an EPUB's formatting to that book; `422` if the text doesn't match) · `GET /books` · `GET /books/{id}/toc`
 - `GET /books/{id}/deletion-impact` (title + annotation counts) · `DELETE /books/{id}?confirm_title=` — refused with `428` unless `confirm_title` is the exact title; a `books` trigger also blocks unconfirmed raw SQL deletes
 - `GET/POST /shelves` · `PUT/DELETE /shelves/{id}` · `PUT /books/{id}/shelves` (replace a book's shelf set; `GET /books` returns `shelf_ids`, `created_at`, `last_read_at`)
+- `GET /books/{id}/images/{image_id}` (a picture, read out of the stored EPUB; blocks list theirs under `images`)
 - `GET  /books/{id}/blocks[?chapter_id=]` · `GET /books/{id}/blocks/search?q=`
 - `POST /passages` · `GET /passages` (all books, enriched like `/books/{id}/passages`) · `GET /passages/{id}` (with highlights/notes/tags)
 - `POST /passages/{id}/highlights` · `POST /notes` · `PUT /notes/{id}` · `POST /passages/{id}/tags`

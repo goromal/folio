@@ -162,8 +162,8 @@ def handle_tool_call(client, name, args):
             blocks = client.get_blocks(args["book_id"], args.get("chapter_id"))
             return {"text": "\n\n".join(b["text"] for b in blocks)}
         elif name == "folio_get_blocks":
-            # Formatting ranges are for the reader; they would only cost the agent tokens.
-            return [{k: v for k, v in b.items() if k != "marks"}
+            # Formatting and pictures are for the reader; they would only cost the agent tokens.
+            return [{k: v for k, v in b.items() if k not in ("marks", "images")}
                     for b in client.get_blocks(args["book_id"], args.get("chapter_id"))]
         elif name == "folio_search":
             return client.search(args["book_id"], args["query"],

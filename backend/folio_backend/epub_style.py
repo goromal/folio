@@ -1,5 +1,5 @@
 """Just enough CSS to tell which text in an EPUB is italic, bold, raised, small
-caps, or large. Many books carry this only in stylesheets (<span class="c3">).
+caps, or large, and how wide pictures are. Many books carry this only in stylesheets (<span class="c3">).
 
 Covers tag/class/id selectors with descendant or child combinators. Rules using
 anything else (pseudo-classes, attributes, siblings) and @media blocks are ignored.
@@ -13,7 +13,7 @@ _BOLD_TAGS = {"b", "strong"}
 _KEYWORD_SIZES = {"xx-small": 0.6, "x-small": 0.75, "small": 0.89, "medium": 1.0,
                   "large": 1.2, "x-large": 1.5, "xx-large": 2.0}
 _PROPS = {"font", "font-style", "font-weight", "font-size", "font-variant",
-          "font-variant-caps", "vertical-align"}
+          "font-variant-caps", "vertical-align", "width", "height"}
 _COMPOUND = re.compile(r"^([a-zA-Z][\w-]*|\*)?((?:[.#][\w-]+)*)$")
 _SIZE = re.compile(r"^([\d.]+)(em|rem|%|px|pt)$")
 
@@ -114,7 +114,8 @@ class StyleSheet:
                     self._by_key.setdefault(key, []).append((spec, order, parts, decls))
                     order += 1
 
-    def _declared(self, el):
+    def declared(self, el):
+        """{property: value} the cascade gives `el` itself (nothing inherited)."""
         keys = [None, el.name, f"#{el.get('id')}"]
         keys += [f".{c}" for c in el.get("class") or ()]
         hits = []
@@ -145,7 +146,7 @@ class StyleSheet:
         bold = bold or el.name in _BOLD_TAGS or el.name in _HEADING_SIZES
         shift = el.name if el.name in ("sup", "sub") else shift
         size *= _HEADING_SIZES.get(el.name, 1.0)
-        d = self._declared(el)
+        d = self.declared(el)
         for word in d.get("font", "").split("/")[0].split():
             if word in ("italic", "oblique"):
                 italic = True

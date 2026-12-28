@@ -152,7 +152,9 @@ export const Paginator = forwardRef<
   const gesture = useRef<{ x: number; y: number; t: number; consumed: boolean } | null>(null);
 
   const onTouchStart = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
-    const t = e.touches.length === 1 ? e.touches[0] : null;
+    // Events from an enlarged picture bubble here through its portal.
+    const onPage = !(e.target as Element).closest?.('dialog');
+    const t = onPage && e.touches.length === 1 ? e.touches[0] : null;
     gesture.current = t ? { x: t.clientX, y: t.clientY, t: Date.now(), consumed: false } : null;
   }, []);
 
@@ -191,7 +193,7 @@ export const Paginator = forwardRef<
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       // Arrows in a field (a note, the font picker) belong to the field.
-      if ((e.target as Element | null)?.closest?.('input, textarea, select')) return;
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, dialog')) return;
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
     }

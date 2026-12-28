@@ -1,0 +1,38 @@
+/* cqh: the page (Paginator's viewport) is the size container. Room is left under a
+   full-height picture for its caption. */
+.figure {
+  --picture-max-height: 82cqh;
+  display: block; text-align: center; text-indent: 0; line-height: 0;
+  margin: 0.4em 0 1em; break-inside: avoid;
+}
+.enlarge {
+  display: inline-block; max-width: 100%; padding: 0; border: none; border-radius: 3px;
+  background: var(--bg); isolation: isolate; cursor: zoom-in; user-select: none; -webkit-user-select: none;
+}
+.enlarge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.enlarge img { display: block; width: 100%; height: 100%; border-radius: inherit; }
+/* The white around a drawing takes on the tint of the page. */
+:global(:root:not([data-theme='dark'])) .enlarge img { mix-blend-mode: multiply; }
+.inline { vertical-align: middle; }
+
+/* Line art with a transparent background is drawn for white paper. */
+:global(:root[data-theme='dark']) .enlarge img,
+:global(:root[data-theme='dark']) .inline { background: #fff; }
+
+.lightbox {
+  box-sizing: border-box; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: none; background: transparent; overflow: auto;
+  overscroll-behavior: contain;
+}
+.lightbox[open] { display: grid; place-items: safe center; }
+.lightbox::backdrop { background: rgb(12 13 16 / 0.88); }
+.lightbox img {
+  --fit: min(96vw, calc(94dvh * var(--ratio)));
+  width: var(--fit); height: auto; background: #fff; cursor: zoom-in;
+}
+.lightbox[data-zoomed] img { width: calc(var(--fit) * 2.5); cursor: zoom-out; }
+.close {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px;
+  width: 44px; height: 44px; border: none; border-radius: 50%;
+  background: rgb(0 0 0 / 0.55); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer;
+}

@@ -3,8 +3,8 @@ import { passageText } from './passageText';
 import type { Block } from '../api/client';
 
 const blocks: Block[] = [
-  { id: 10, chapter_id: 1, order_idx: 0, type: 'para', text: 'The quick brown fox.', marks: [] },
-  { id: 11, chapter_id: 1, order_idx: 1, type: 'para', text: 'Jumps over the dog.', marks: [] },
+  { id: 10, chapter_id: 1, order_idx: 0, type: 'para', text: 'The quick brown fox.', marks: [], images: [] },
+  { id: 11, chapter_id: 1, order_idx: 1, type: 'para', text: 'Jumps over the dog.', marks: [], images: [] },
 ];
 
 test('within-block slice', () => {
