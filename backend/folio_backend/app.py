@@ -199,7 +199,10 @@ def create_app(db_path, static_dir=None):
             "SELECT id, body, created_at, updated_at FROM notes "
             "WHERE passage_id = ? ORDER BY id", (passage_id,)).fetchall()
         tags = store.get_passage_tags(conn, passage_id)
+        start = conn.execute(
+            "SELECT chapter_id FROM blocks WHERE id = ?", (p["start_block"],)).fetchone()
         result = dict(p)
+        result["chapter_id"] = start["chapter_id"] if start else None
         result["highlights"] = [dict(h) for h in highlights]
         result["notes"] = [dict(n) for n in notes]
         result["tags"] = [dict(t) for t in tags]

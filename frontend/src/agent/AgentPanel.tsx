@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { agentApi, AgentError, type AgentSession } from '../api/client';
 import { installTerminalControls, keepAboveKeyboard, type Modifiers, type TerminalControls } from './terminalControls';
 import { mountComposer } from './composer';
+import { SessionStrip, sessionLabel } from './SessionStrip';
+import type { AgentSeed } from './passageSeed';
 import styles from './AgentPanel.module.css';
 
 const STORAGE_KEY = 'folio.agentSession';
@@ -44,13 +46,32 @@ function clearStored(): void {
   }
 }
 
-type Phase = 'loading' | 'login' | 'picker' | 'session';
+// iOS zooms the whole page into a focused field whose text is under 16px, and
+// xterm's hidden input is. The app's own fields are covered in tokens.css.
+function zoomSafe(e: { currentTarget: HTMLIFrameElement }): void {
+  const doc = e.currentTarget.contentDocument;
+  if (!doc?.head) return;
+  const style = doc.createElement('style');
+  style.textContent = '.xterm-helper-textarea { font-size: 16px !important; }';
+  doc.head.appendChild(style);
+}
 
-export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boolean }) {
+type Phase = 'loading' | 'login' | 'ready';
+const REFRESH_MS = 15_000;
+
+export function AgentPanel({ active, hidden, seed, onSeedDone }: {
+  active: boolean;
+  hidden?: boolean;
+  /** Set while the user is starting a session about something, e.g. a passage. */
+  seed?: AgentSeed | null;
+  onSeedDone?: () => void;
+}) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [agents, setAgents] = useState<string[]>([]);
   const [csrf, setCsrf] = useState('');
+  const [sessions, setSessions] = useState<AgentSession[]>([]);
   const [session, setSession] = useState<string | null>(null);
+  const showTerminal = phase === 'ready' && session != null && !seed;
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -67,17 +88,17 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
 
   // Same-origin ttyd controls and touch gestures, mirroring Agent UI.
   useEffect(() => {
-    if (phase !== 'session' || !frameRef.current) return;
+    if (!showTerminal || !frameRef.current) return;
     const installed = installTerminalControls(frameRef.current, setSelecting, setModifiers);
     controlsRef.current = installed.controls;
     return () => {
       controlsRef.current = null;
       installed.cleanup();
     };
-  }, [phase, session]);
+  }, [showTerminal, session]);
 
   useEffect(() => {
-    if (phase !== 'session' || hidden || !panelRef.current) return;
+    if (phase !== 'ready' || hidden || !panelRef.current) return;
     return keepAboveKeyboard(panelRef.current);
   }, [phase, hidden]);
 
@@ -85,13 +106,13 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
   // posted to the backend, which pastes it into the tmux pane via agent-send.
   useEffect(() => {
     const host = composerRef.current;
-    if (phase !== 'session' || !session || !host) return;
+    if (!showTerminal || !session || !host) return;
     const composer = mountComposer(host, {
       draftKey: `folio-agent-draft:${session}`,
       send: (text) => agentApi.send(session, text, csrf),
     });
     return () => composer.form.remove();
-  }, [phase, session, csrf]);
+  }, [showTerminal, session, csrf]);
 
   const flashResult = async (
     action: (() => Promise<string>) | undefined,
@@ -103,26 +124,47 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
     window.setTimeout(() => setLabel(original), 1200);
   };
 
+  const select = useCallback((name: string | null) => {
+    setSession(name);
+    if (name) writeStored(name);
+    else clearStored();
+  }, []);
+
+  // Bumped by every list request and by every local change, so a response that
+  // was already on its way cannot undo a session just started or ended.
+  const listVersion = useRef(0);
+  const refresh = useCallback(async () => {
+    const version = ++listVersion.current;
+    let live: AgentSession[];
+    try {
+      live = await agentApi.listSessions();
+    } catch {
+      return null; // keep what is on screen; the next refresh tries again
+    }
+    if (version !== listVersion.current) return null;
+    setSessions(live);
+    return live;
+  }, []);
+
   const enterAuthed = useCallback(async (nextCsrf: string, nextAgents: string[]) => {
     setCsrf(nextCsrf);
     setAgents(nextAgents);
     const stored = readStored();
-    let live: AgentSession[] = [];
-    try {
-      live = await agentApi.listSessions();
-    } catch {
-      live = [];
-    }
-    const match = live.find((s) => s.name === stored) ?? live[0];
-    if (match) {
-      setSession(match.name);
-      writeStored(match.name);
-      setPhase('session');
-    } else {
-      clearStored();
-      setPhase('picker');
-    }
-  }, []);
+    const live = (await refresh()) ?? [];
+    select((live.find((s) => s.name === stored) ?? live[0])?.name ?? null);
+    setPhase('ready');
+  }, [refresh, select]);
+
+  // Sessions also start and end elsewhere (another device, the agent exiting).
+  useEffect(() => {
+    if (phase !== 'ready' || !active) return;
+    const update = async () => {
+      const live = await refresh();
+      if (live && session && !live.some((s) => s.name === session)) select(null);
+    };
+    const timer = window.setInterval(() => void update(), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [phase, active, session, refresh, select]);
 
   // Initialize once the panel first becomes active.
   useEffect(() => {
@@ -174,15 +216,19 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
     }
   };
 
-  const onPick = async (agent: string) => {
+  const onStart = async (agent: string) => {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      const { name } = await agentApi.spawn(agent, csrf);
-      writeStored(name);
-      setSession(name);
-      setPhase('session');
+      const { name } = await agentApi.spawn(agent, csrf, seed ?? undefined);
+      listVersion.current += 1;
+      setSessions((cur) => [
+        { name, agent, created: Math.floor(Date.now() / 1000), attached: 0, title: seed?.title ?? '' },
+        ...cur.filter((s) => s.name !== name),
+      ]);
+      select(name);
+      onSeedDone?.();
     } catch {
       setError('Could not start session');
     } finally {
@@ -190,15 +236,32 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
     }
   };
 
-  const onClose = async () => {
-    if (busy) return;
+  const onOpen = (name: string) => {
+    setError('');
+    onSeedDone?.();
+    select(name);
+  };
+
+  const onRename = async (name: string, title: string) => {
+    setError('');
+    try {
+      const saved = await agentApi.rename(name, title, csrf);
+      listVersion.current += 1;
+      setSessions((cur) => cur.map((s) => (s.name === name ? { ...s, title: saved.title } : s)));
+    } catch {
+      setError('Could not rename session');
+    }
+  };
+
+  const onEnd = async (target: AgentSession) => {
+    if (busy || !window.confirm(`End “${sessionLabel(target)}”? The conversation will be removed.`)) return;
     setBusy(true);
     setError('');
     try {
-      if (session) await agentApi.kill(session, csrf);
-      clearStored();
-      setSession(null);
-      setPhase('picker');
+      await agentApi.kill(target.name, csrf);
+      listVersion.current += 1;
+      setSessions((cur) => cur.filter((s) => s.name !== target.name));
+      if (target.name === session) select(null);
     } catch {
       setError('Could not close session. Please try again.');
     } finally {
@@ -224,29 +287,44 @@ export function AgentPanel({ active, hidden }: { active: boolean; hidden?: boole
         </form>
       )}
 
-      {phase === 'picker' && (
+      {phase === 'ready' && sessions.length > 0 && (
+        <SessionStrip
+          // While a seeded start is pending, the choice below is the only way to start one.
+          agents={seed ? [] : agents} sessions={sessions} current={seed ? null : session} busy={busy}
+          onNew={onStart} onOpen={onOpen} onRename={onRename} onEnd={onEnd}
+        />
+      )}
+
+      {phase === 'ready' && !showTerminal && (
         <div className={styles.center}>
-          <p className={styles.msg}>Start an agent session</p>
-          <div className={styles.agents}>
-            {agents.map((agent) => (
-              <button key={agent} type="button" disabled={busy} onClick={() => onPick(agent)}>
-                {agent}
-              </button>
-            ))}
-          </div>
+          {seed ? (
+            <p className={styles.msg}>Start a session about “{seed.title}”</p>
+          ) : (
+            <p className={styles.msg}>
+              {sessions.length ? 'Pick a session above, or start a new one' : 'Start an agent session'}
+            </p>
+          )}
+          {(seed || sessions.length === 0) && (
+            <div className={styles.agents}>
+              {agents.map((agent) => (
+                <button key={agent} type="button" disabled={busy} onClick={() => onStart(agent)}>
+                  {agent}
+                </button>
+              ))}
+              {seed && <button type="button" onClick={onSeedDone}>Cancel</button>}
+            </div>
+          )}
           {error && <p className={styles.error}>{error}</p>}
         </div>
       )}
 
-      {phase === 'session' && session && (
+      {showTerminal && (
         <div className={styles.session}>
-          <div className={styles.bar}>
-            <span className={styles.name}>{session}</span>
-            <button type="button" disabled={busy} onClick={onClose}>Close session</button>
-          </div>
           {error && <p className={styles.error}>{error}</p>}
           <iframe
+            key={session}
             ref={frameRef}
+            onLoad={zoomSafe}
             className={styles.frame}
             title="Agent terminal"
             src={`/folio/agent/terminal/?arg=${encodeURIComponent(session)}`}

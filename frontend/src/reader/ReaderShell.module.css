@@ -1,6 +1,6 @@
 /* Fills its pane exactly; the TOC and the page each handle their own overflow. */
 .reader {
-  display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  position: relative; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
   gap: 0.5rem; padding: 2px 0.75rem 0; box-sizing: border-box; height: 100%;
 }
 /* Collapsed TOC → content takes the full width (which also lets the paginator's

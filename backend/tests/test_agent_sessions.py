@@ -55,14 +55,41 @@ class AgentSessionsTest(unittest.TestCase):
 
     def test_list_filters_and_parses(self):
         out = (
-            "folio-agent--claude--0123abcd\t111\t1\n"
-            "folio-agent--gemini--0123abcd\t222\t0\n"   # not configured -> dropped
-            "some-other-session\t333\t0\n"               # not ours -> dropped
+            "folio-agent--claude--0123abcd\t111\t1\tGrace\n"
+            "folio-agent--codex--0123abcd\t100\t0\t\n"
+            "folio-agent--gemini--0123abcd\t222\t0\t\n"   # not configured -> dropped
+            "some-other-session\t333\t0\t\n"               # not ours -> dropped
         )
         subprocess.run = self._fake_run(_Result(stdout=out))
         rows = self._mgr().list()
-        self.assertEqual([r["name"] for r in rows], ["folio-agent--claude--0123abcd"])
+        self.assertEqual([r["name"] for r in rows],
+                         ["folio-agent--claude--0123abcd", "folio-agent--codex--0123abcd"])
+        self.assertEqual([r["title"] for r in rows], ["Grace", ""])
         self.assertEqual(rows[0]["agent"], "claude")
+
+    def test_spawn_with_prompt_and_title(self):
+        subprocess.run = self._fake_run()
+        name = self._mgr().spawn("claude", title=" On\tgrace; ", prompt="About this;")
+        spawn, rename = self.calls
+        self.assertEqual(spawn[spawn.index("-e") + 1], "AGENT_START_PROMPT=About this\\;")
+        self.assertEqual(rename, ["tmux", "-L", "folio-agent", "set-option", "-t", name,
+                                  "@title", "On grace\\;"])
+
+    def test_spawn_rejects_oversized_prompt(self):
+        subprocess.run = self._fake_run()
+        with self.assertRaises(ValueError):
+            self._mgr().spawn("claude", prompt="x" * 9000)
+        self.assertEqual(self.calls, [])
+
+    def test_rename_sets_and_clears(self):
+        subprocess.run = self._fake_run()
+        mgr = self._mgr()
+        name = "folio-agent--claude--0123abcd"
+        self.assertEqual(mgr.rename(name, "x" * 200), "x" * 80)
+        self.assertEqual(mgr.rename(name, "  "), "")
+        self.assertEqual(self.calls[-1][-2:], ["-u", "@title"])
+        with self.assertRaises(ValueError):
+            mgr.rename("folio-agent--gemini--0123abcd", "x")
 
     def test_kill_removes_only_matching_dir(self):
         subprocess.run = self._fake_run()

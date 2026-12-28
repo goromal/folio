@@ -1,7 +1,8 @@
-.pager { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: minmax(0, 1fr) 40px; align-items: stretch; gap: 0.25rem; height: 100%; touch-action: pan-y; }
+.pager { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: minmax(0, 1fr) 40px; align-items: stretch; gap: 0.25rem; height: 100%; touch-action: pan-y pinch-zoom; }
 /* touch-action: pan-y keeps vertical scrolling native while reserving horizontal
-   gestures for our swipe handler (and blocking the browser's swipe-to-go-back). */
-.viewport { container-type: size; /* pictures measure themselves against the page */ overflow: hidden; height: 100%; touch-action: pan-y; background: var(--bg); }
+   gestures for our swipe handler (and blocking the browser's swipe-to-go-back).
+   pinch-zoom stays allowed so a zoomed-in page can always be zoomed back out. */
+.viewport { container-type: size; /* pictures measure themselves against the page */ overflow: hidden; height: 100%; touch-action: pan-y pinch-zoom; background: var(--bg); }
 /* One page across a wide screen would make lines too long to read comfortably. */
 .pager[data-single] .viewport {
   width: 100%; justify-self: center;

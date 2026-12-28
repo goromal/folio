@@ -8,6 +8,7 @@ import { NotesView } from './notesview/NotesView';
 import { GlobalNotesView } from './notesview/GlobalNotesView';
 import { LeaseBanner } from './lease/LeaseBanner';
 import { AgentPanel } from './agent/AgentPanel';
+import type { AgentSeed } from './agent/passageSeed';
 import { useMediaQuery } from './agent/useMediaQuery';
 import styles from './App.module.css';
 import './theme/tokens.css';
@@ -17,15 +18,25 @@ export function App() {
   const [agentOpen, setAgentOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const [mobileAgent, setMobileAgent] = useState(false);
+  const [agentSeed, setAgentSeed] = useState<AgentSeed | null>(null);
 
   const showReader = !agentOpen || wide || !mobileAgent;
   const showAgent = agentOpen && (wide || mobileAgent);
 
+  const openAgent = () => {
+    setAgentOpen(true);
+    setEverOpened(true);
+    setMobileAgent(true);
+  };
+
+  const onDiscuss = (seed: AgentSeed) => {
+    setAgentSeed(seed);
+    openAgent();
+  };
+
   const onMenu = () => {
     if (!agentOpen) {
-      setAgentOpen(true);
-      setEverOpened(true);
-      setMobileAgent(true);
+      openAgent();
     } else if (wide) {
       setAgentOpen(false);
     } else {
@@ -53,7 +64,7 @@ export function App() {
             <div className={styles.pane} hidden={!showReader}>
               <Routes>
                 <Route path="/" element={<LibraryScreen />} />
-                <Route path="/book/:bookId" element={<ReaderShell />} />
+                <Route path="/book/:bookId" element={<ReaderShell onDiscuss={onDiscuss} />} />
                 <Route path="/notes" element={<GlobalNotesView />} />
                 <Route path="/book/:bookId/notes" element={<NotesView />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
@@ -61,7 +72,10 @@ export function App() {
             </div>
             {everOpened && (
               <div className={styles.pane} hidden={!showAgent}>
-                <AgentPanel active={showAgent} hidden={!showAgent} />
+                <AgentPanel
+                  active={showAgent} hidden={!showAgent}
+                  seed={agentSeed} onSeedDone={() => setAgentSeed(null)}
+                />
               </div>
             )}
           </div>
