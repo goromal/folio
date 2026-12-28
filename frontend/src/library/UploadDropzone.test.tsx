@@ -23,6 +23,20 @@ test('uploads a file chosen via the input and calls onUploaded', async () => {
   await waitFor(() => expect(onUploaded).toHaveBeenCalled());
 });
 
+test('uploads several files, reporting which only had formatting refreshed and which failed', async () => {
+  const upload = api.uploadBook as ReturnType<typeof vi.fn>;
+  upload.mockResolvedValueOnce({ id: 1, title: 'Old Friend', created: false });
+  upload.mockRejectedValueOnce(new Error('bad epub'));
+  upload.mockResolvedValueOnce({ id: 3, title: 'New', created: true });
+  const onUploaded = vi.fn();
+  render(<UploadDropzone onUploaded={onUploaded} />);
+  await userEvent.upload(screen.getByLabelText(/upload epub/i),
+    ['a', 'b', 'c'].map((n) => new File([n], `${n}.epub`)));
+  await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('status')).toHaveTextContent('updated: Old Friend.');
+  expect(screen.getByRole('alert')).toHaveTextContent('b.epub: bad epub');
+});
+
 test('surfaces upload errors', async () => {
   (api.uploadBook as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('bad epub'));
   render(<UploadDropzone onUploaded={vi.fn()} />);

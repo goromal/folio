@@ -1,0 +1,32 @@
+/* Only the page takes part in a turn; everything else stays live underneath. */
+:root { view-transition-name: none; }
+[data-folio-page] { view-transition-name: folio-page; }
+[data-folio-panel] { view-transition-name: folio-panel; } /* keeps it above the page */
+
+::view-transition { pointer-events: none; } /* don't swallow a swipe made mid-turn */
+::view-transition-group(folio-panel) { animation: none; }
+::view-transition-image-pair(folio-page) { overflow: clip; }
+::view-transition-old(folio-page),
+::view-transition-new(folio-page) {
+  /* Must be symmetric, so back is forward in reverse. An ease-out spends its slow half
+     on a sheet that has already left the screen, and forward turns look cut short. */
+  animation: 380ms cubic-bezier(0.45, 0, 0.55, 1) both;
+  mix-blend-mode: normal;
+}
+
+/* The top sheet slides, casting a shadow; the sheet beneath drifts and brightens. */
+:root[data-turn='next']::view-transition-old(folio-page) { z-index: 1; animation-name: folio-sheet-off; }
+:root[data-turn='next']::view-transition-new(folio-page) { animation-name: folio-under-in; }
+:root[data-turn='prev']::view-transition-new(folio-page) { z-index: 1; animation-name: folio-sheet-on; }
+:root[data-turn='prev']::view-transition-old(folio-page) { animation-name: folio-under-out; }
+
+@keyframes folio-sheet-off {
+  from { transform: none; box-shadow: 0 0 28px rgb(0 0 0 / 0.28); }
+  to { transform: translateX(calc(-100% - 28px)); box-shadow: 0 0 28px rgb(0 0 0 / 0.28); }
+}
+@keyframes folio-sheet-on {
+  from { transform: translateX(calc(-100% - 28px)); box-shadow: 0 0 28px rgb(0 0 0 / 0.28); }
+  to { transform: none; box-shadow: 0 0 28px rgb(0 0 0 / 0.28); }
+}
+@keyframes folio-under-in { from { transform: translateX(6%); opacity: 0.45; } }
+@keyframes folio-under-out { to { transform: translateX(6%); opacity: 0.45; } }

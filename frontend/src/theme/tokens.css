@@ -1,11 +1,18 @@
 :root {
-  --bg: #ffffff;
+  /* Chrome (top bar, chapter list) is the desk; --bg is the page lying on it. */
+  --chrome: #eceae4;
+  --bg: #fffefb;
+  --hover: rgb(60 50 30 / 0.07);
+  --active: rgb(59 91 219 / 0.11);
+  --lift: 0 0 0 1px rgb(60 50 30 / 0.05), 0 1px 2px rgb(60 50 30 / 0.08), 0 8px 28px rgb(60 50 30 / 0.10);
   --fg: #1a1a1a;
   --muted: #666666;
   --accent: #3b5bdb;
-  --surface: #f5f5f5;
-  --border: #dddddd;
+  --surface: #f6f4ef;
+  --border: #dedad1;
   --reader-fs: 18px;
+  --reader-font: Georgia, serif;
+  --reader-font-scale: 1;
   --hl-yellow: #fde68a;
   --hl-green: #bbf7d0;
   --hl-blue: #bfdbfe;
@@ -14,11 +21,15 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #16181c;
+  --chrome: #0f1114;
+  --bg: #1b1e23;
+  --hover: rgb(255 255 255 / 0.07);
+  --active: rgb(122 162 255 / 0.15);
+  --lift: 0 0 0 1px rgb(255 255 255 / 0.05), 0 8px 28px rgb(0 0 0 / 0.45);
   --fg: #e8e8e8;
   --muted: #9aa0a6;
   --accent: #7aa2ff;
-  --surface: #22262c;
+  --surface: #262a31;
   --border: #333a42;
   --hl-yellow: #7a6a1f;
   --hl-green: #2f5a3a;
@@ -29,7 +40,7 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--chrome);
   color: var(--fg);
   font-family: system-ui, -apple-system, sans-serif;
 }

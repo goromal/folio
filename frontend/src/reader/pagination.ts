@@ -30,7 +30,20 @@ export function topVisibleBlock(
   viewLeft: number,
   viewRight: number,
 ): number | null {
-  // Lower bound: the first block whose left edge reaches the viewport's left.
+  const i = firstAtOrPast(count, leftAt, viewLeft);
+  if (i >= count) return null;
+  // Left is non-decreasing, so if the first candidate already sits past the right
+  // edge, every later block does too and nothing starts on this page.
+  if (leftAt(i) >= viewRight) return null;
+  return idAt(i);
+}
+
+/** Lower bound: index of the first block whose left edge reaches `viewLeft`, or `count`. */
+export function firstAtOrPast(
+  count: number,
+  leftAt: (index: number) => number,
+  viewLeft: number,
+): number {
   let lo = 0;
   let hi = count;
   while (lo < hi) {
@@ -38,9 +51,5 @@ export function topVisibleBlock(
     if (leftAt(mid) >= viewLeft - 1) hi = mid;
     else lo = mid + 1;
   }
-  if (lo >= count) return null;
-  // Left is non-decreasing, so if the first candidate already sits past the right
-  // edge, every later block does too and nothing starts on this page.
-  if (leftAt(lo) >= viewRight) return null;
-  return idAt(lo);
+  return lo;
 }

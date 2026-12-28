@@ -9,6 +9,13 @@ class BookOut(BaseModel):
     created_at: Optional[str] = None
     last_read_at: Optional[str] = None
     shelf_ids: list[int] = []
+    # The original EPUB is stored, i.e. the text has its formatting.
+    has_source: bool = False
+
+
+class UploadOut(BookOut):
+    # False when the EPUB was already in the library: its formatting was refreshed.
+    created: bool
 
 
 class ShelfIn(BaseModel):
@@ -33,12 +40,27 @@ class ChapterOut(BaseModel):
     first_block_id: Optional[int] = None
 
 
+class ImageOut(BaseModel):
+    src: str
+    width: int   # natural size, px
+    height: int
+    css_width: Optional[str] = None  # the width the book asks for: "30%", "12em", "80px"
+    alt: str
+    # Inline: in the text at character `off`. Otherwise on its own, before the text
+    # (off = 0) or after it.
+    off: int
+    inline: bool
+
+
 class BlockOut(BaseModel):
     id: int
     chapter_id: Optional[int]
     order_idx: int
     type: str
     text: str
+    level: Optional[int] = None
+    marks: list[tuple[int, int, str]] = []
+    images: list[ImageOut] = []
 
 
 class SearchHit(BaseModel):

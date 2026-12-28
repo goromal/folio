@@ -68,7 +68,7 @@ export function TocDrawer({
 
   return (
     <nav aria-label="Table of contents">
-      <div style={{ position: 'sticky', top: 0, background: 'var(--bg)', paddingBottom: '0.5rem' }}>
+      <div style={{ position: 'sticky', top: 0, background: 'var(--chrome)', paddingTop: '0.35rem', paddingBottom: '0.5rem' }}>
         <div className={styles.searchWrap}>
           <input
             ref={inputRef}
@@ -98,7 +98,7 @@ export function TocDrawer({
           </div>
         )}
       </div>
-      <ul ref={listRef} style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+      <ul ref={listRef} style={{ listStyle: 'none', padding: '0 0 2.5rem', margin: 0 }}>
         {shown.map((c, i) => {
           const hot = searching && i === cursor;
           return (
@@ -107,17 +107,8 @@ export function TocDrawer({
                 aria-current={c.id === activeId ? 'true' : undefined}
                 onClick={() => choose(c.id)}
                 onMouseEnter={searching ? () => setCursor(i) : undefined}
-                style={{
-                  background: hot ? 'var(--surface)' : 'transparent',
-                  border: 'none',
-                  borderRadius: 4,
-                  color: c.id === activeId ? 'var(--accent)' : 'var(--fg)',
-                  cursor: 'pointer',
-                  padding: '0.25rem 0.3rem',
-                  textAlign: 'left',
-                  width: '100%',
-                  overflowWrap: 'anywhere',
-                }}
+                className={styles.entry}
+                data-hot={hot || undefined}
               >
                 {c.title}
               </button>

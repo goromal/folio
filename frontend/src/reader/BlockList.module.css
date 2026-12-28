@@ -1,0 +1,51 @@
+/* Indents use padding, never margin: the paginator finds the top of a page from each
+   block's left edge, so every block's box must start at its column's edge. */
+.block { margin: 0 0 1em; overflow-wrap: break-word; }
+
+.block[data-block-type='heading'] {
+  margin: 1.6em 0 0.6em;
+  font-size: 1.25em;
+  font-weight: 650;
+  line-height: 1.3;
+  text-wrap: balance;
+  break-inside: avoid;
+  break-after: avoid;
+}
+/* Stacked headings ("Chapter 2" / "Politics on the Ladder") read as one unit. */
+.block[data-block-type='heading'] + .block[data-block-type='heading'] { margin-top: 0; }
+.block[data-level='1'] { font-size: 1.6em; line-height: 1.2; }
+.block[data-level='2'] { font-size: 1.35em; line-height: 1.25; }
+.block[data-level='3'] { font-size: 1.15em; }
+.block[data-level='4'], .block[data-level='5'], .block[data-level='6'] { font-size: 1em; }
+.block[data-block-type='heading']:first-child { margin-top: 0; }
+
+/* Books added before levels were stored: position is the only thing that tells a
+   chapter title from a section heading. */
+.block[data-block-type='heading']:not([data-level]):first-child,
+.block[data-block-type='heading']:not([data-level]):first-child + .block[data-block-type='heading']:not([data-level]) {
+  margin-top: 0;
+  font-size: 1.55em;
+  line-height: 1.2;
+}
+
+/* Raised and lowered text must not push its line apart from the others. */
+.block sup, .block sub { font-size: 0.7em; line-height: 0; }
+.smallCaps { font-variant-caps: small-caps; }
+
+.block[data-block-type='quote'] {
+  padding: 0 1.5em;
+  font-size: 0.96em;
+}
+
+/* No bullet: most stored list items are endnotes and index entries, or carry their
+   own number. A hanging indent suits those and real lists alike. */
+.block[data-block-type='list'] {
+  margin-bottom: 0.5em;
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+}
+
+/* A picture before a section heading usually ends the section above. (Low-level headings
+   are more often its caption.) */
+.block[data-level='1'] > span:first-child, .block[data-level='2'] > span:first-child,
+.block[data-level='3'] > span:first-child { margin-bottom: 1.6em; }

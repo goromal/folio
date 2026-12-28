@@ -1,0 +1,15 @@
+.controls { display: flex; align-items: center; gap: 0.25rem; }
+.fontPicker {
+  max-width: 11rem;
+  padding: 0.3rem 0.4rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+}
+/* The open menu is drawn by the OS and needs a solid background. */
+.fontPicker option { background: var(--bg); color: var(--fg); }
+.pages svg { display: block; }
+@media (max-width: 699px) { .controls .pages { display: none; } }

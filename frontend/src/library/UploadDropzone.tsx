@@ -2,26 +2,32 @@ import { useState, type DragEvent } from 'react';
 import { api } from '../api/client';
 
 export function UploadDropzone({ onUploaded }: { onUploaded: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [refreshed, setRefreshed] = useState<string[]>([]);
 
-  async function upload(file: File) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.uploadBook(file);
-      onUploaded();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+  // One at a time: each is a large write to the same database.
+  async function upload(files: File[]) {
+    if (files.length === 0) return;
+    setErrors([]);
+    setRefreshed([]);
+    for (const [i, file] of files.entries()) {
+      setBusy(files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…');
+      try {
+        const book = await api.uploadBook(file);
+        if (book.created === false) setRefreshed((r) => [...r, book.title]);
+        onUploaded();
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        setErrors((r) => [...r, files.length > 1 ? `${file.name}: ${why}` : why]);
+      }
     }
+    setBusy(null);
   }
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
-    const file = e.dataTransfer.files[0];
-    if (file) void upload(file);
+    if (!busy) void upload([...e.dataTransfer.files]);
   }
 
   return (
@@ -37,22 +43,29 @@ export function UploadDropzone({ onUploaded }: { onUploaded: () => void }) {
       }}
     >
       <label>
-        {busy ? 'Uploading…' : 'Drop an EPUB here, or '}
-        {!busy && <span style={{ color: 'var(--accent)', cursor: 'pointer' }}>choose a file</span>}
+        {busy ?? 'Drop EPUBs here, or '}
+        {!busy && <span style={{ color: 'var(--accent)', cursor: 'pointer' }}>choose files</span>}
         <input
           type="file"
+          multiple
           accept=".epub,application/epub+zip"
           aria-label="Upload EPUB"
           style={{ display: 'none' }}
-          disabled={busy}
+          disabled={busy != null}
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const files = [...(e.target.files ?? [])];
             e.target.value = ''; // allow re-selecting the same filename (e.g. after a failed upload)
-            if (file) void upload(file);
+            void upload(files);
           }}
         />
       </label>
-      {error && <p role="alert" style={{ color: 'crimson' }}>{error}</p>}
+      {refreshed.length > 0 && (
+        <p role="status">
+          Already in your library, so only the formatting was updated: {refreshed.join(', ')}.
+          Highlights and notes are unchanged.
+        </p>
+      )}
+      {errors.map((e) => <p key={e} role="alert" style={{ color: 'crimson' }}>{e}</p>)}
     </div>
   );
 }

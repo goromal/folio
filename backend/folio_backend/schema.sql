@@ -37,13 +37,43 @@ CREATE TABLE IF NOT EXISTS blocks (
     chapter_id INTEGER REFERENCES chapters(id) ON DELETE SET NULL,
     order_idx  INTEGER NOT NULL,
     type       TEXT NOT NULL,
-    text       TEXT NOT NULL
+    text       TEXT NOT NULL,
+    level      INTEGER, -- headings: 1 = most prominent; NULL = unknown
+    marks      TEXT     -- JSON [[start, end, kind], ...] over text, in UTF-16 units
 );
 CREATE INDEX IF NOT EXISTS idx_blocks_book_order ON blocks(book_id, order_idx);
 -- Chapter-scoped block lookups (get_blocks by chapter; the toc first_block_id
 -- subquery). Without this, first_block_id scans the whole blocks table once per
 -- chapter — ~42s for the 1,189-chapter Bible.
 CREATE INDEX IF NOT EXISTS idx_blocks_chapter_order ON blocks(chapter_id, order_idx);
+
+-- The uploaded EPUB, kept so formatting can be re-derived later.
+CREATE TABLE IF NOT EXISTS book_sources (
+    book_id  INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    data     BLOB NOT NULL,
+    added_at TEXT NOT NULL,
+    version  INTEGER NOT NULL DEFAULT 1 -- ingest.VERSION that last read it
+);
+
+-- Pictures, each hung on a block: in the line at character `off` (UTF-16 units), or on
+-- its own before (off = 0) or after the block's text. The files stay in the EPUB.
+CREATE TABLE IF NOT EXISTS book_images (
+    id         INTEGER PRIMARY KEY,
+    book_id    INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    block_id   INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+    order_idx  INTEGER NOT NULL,
+    off        INTEGER NOT NULL,
+    inline     INTEGER NOT NULL,
+    path       TEXT NOT NULL, -- inside the EPUB
+    media_type TEXT NOT NULL,
+    crc        INTEGER NOT NULL,
+    width      INTEGER NOT NULL, -- natural size, px
+    height     INTEGER NOT NULL,
+    css_width  TEXT,             -- the width the book asks for, e.g. 30%
+    alt        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_book_images_book ON book_images(book_id, order_idx);
+CREATE INDEX IF NOT EXISTS idx_book_images_block ON book_images(block_id);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS blocks_fts USING fts5(
     text, content='blocks', content_rowid='id'

@@ -10,21 +10,13 @@ function blockElement(node: Node): Element | null {
   return el?.closest('[data-block-id]') ?? null;
 }
 
-/** Character offset within `blockEl` for a (node, offsetInNode) DOM position. */
+/** Character offset within `blockEl` for a (node, offsetInNode) DOM position, wherever it
+ * falls among the block's inline elements. */
 function charOffset(blockEl: Element, node: Node, offsetInNode: number): number {
-  if (node.nodeType === Node.ELEMENT_NODE) {
-    // Element container: offset is a child index. For our single-text-node blocks
-    // this is 0 (before text) or 1 (after) — map to 0 or full length.
-    const len = (blockEl.textContent ?? '').length;
-    return offsetInNode === 0 ? 0 : len;
-  }
-  const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
-  let total = 0;
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n === node) return total + offsetInNode;
-    total += (n.textContent ?? '').length;
-  }
-  return Math.min(offsetInNode, total);
+  const before = document.createRange();
+  before.setStart(blockEl, 0);
+  before.setEnd(node, offsetInNode);
+  return before.toString().length;
 }
 
 function locate(node: Node, offset: number): { block: number; off: number } | null {

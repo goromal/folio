@@ -20,7 +20,17 @@ def connect(db_path):
     return conn
 
 
+# Columns added to tables that existing databases already have (CREATE TABLE IF NOT
+# EXISTS leaves those alone).
+_ADDED_COLUMNS = (("blocks", "level", "INTEGER"), ("blocks", "marks", "TEXT"),
+                  ("book_sources", "version", "INTEGER NOT NULL DEFAULT 1"))
+
+
 def init_db(conn):
+    """Create or upgrade the schema. Safe to run on any folio database."""
     conn.executescript(SCHEMA_PATH.read_text())
+    for table, column, decl in _ADDED_COLUMNS:
+        if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.commit()

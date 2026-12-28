@@ -1,31 +1,46 @@
-.reader { display: grid; grid-template-columns: 220px 1fr; gap: 1rem; padding: 1rem; }
+/* Fills its pane exactly; the TOC and the page each handle their own overflow. */
+.reader {
+  display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  gap: 0.5rem; padding: 2px 0.75rem 0; box-sizing: border-box; height: 100%;
+}
 /* Collapsed TOC → content takes the full width (which also lets the paginator's
    measured column count expand back to two). */
-.reader[data-toc='closed'] { grid-template-columns: 1fr; }
+.reader[data-toc='closed'] { grid-template-columns: minmax(0, 1fr); }
 
+/* Sits directly on the desk; entries dissolve at the bottom edge instead of being cut. */
 .toc {
-  border-right: 1px solid var(--border);
-  padding-right: 1rem;
+  padding-right: 0.5rem;
   overflow-y: auto;
-  max-height: 85vh;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
 }
 
 /* min-width:0 lets the 1fr grid track actually shrink/grow; the paginator flow
    sets its own font-size/line-height and needs the full width. */
-.content { min-width: 0; }
+.content {
+  min-width: 0; display: flex; flex-direction: column;
+  padding: 0.6rem 0.75rem 0; background: var(--bg);
+  border-radius: 14px 14px 0 0; box-shadow: var(--lift);
+}
+@media (max-width: 639px) {
+  .reader { padding-inline: 0; }
+  .content { padding-inline: 0.4rem; }
+}
+.page { flex: 1 1 0; min-height: 0; }
 
 .contentBar { display: flex; align-items: center; margin-bottom: 0.5rem; }
 .tocToggle {
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--fg);
+  border: none;
+  border-radius: 8px;
+  color: var(--muted);
   cursor: pointer;
-  padding: 0.15rem 0.55rem;
+  padding: 0.35rem 0.55rem;
   font-size: 1rem;
   line-height: 1;
 }
-.tocToggle:hover { background: var(--surface); }
+.tocToggle:hover { background: var(--hover); color: var(--fg); }
 
-.notesLink { margin-left: auto; color: var(--accent); text-decoration: none; font-size: 0.9rem; }
+.notesLink { margin-left: auto; padding-right: 0.5rem; color: var(--accent); text-decoration: none; font-size: 0.9rem; }
 .notesLink:hover { text-decoration: underline; }

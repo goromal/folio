@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/books/{book_id}/formatting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Formatting
+         * @description Apply an EPUB's formatting to a book already in the library, in place.
+         */
+        post: operations["refresh_formatting_books__book_id__formatting_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shelves": {
         parameters: {
             query?: never;
@@ -118,6 +138,26 @@ export interface paths {
         };
         /** List Blocks */
         get: operations["list_blocks_books__book_id__blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/books/{book_id}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Image
+         * @description A picture, read out of the book's stored EPUB.
+         */
+        get: operations["get_image_books__book_id__images__image_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -591,6 +631,27 @@ export interface components {
             type: string;
             /** Text */
             text: string;
+            /** Level */
+            level?: number | null;
+            /**
+             * Marks
+             * @default []
+             */
+            marks: [
+                number,
+                number,
+                string
+            ][];
+            /**
+             * Images
+             * @default []
+             */
+            images: components["schemas"]["ImageOut"][];
+        };
+        /** Body_refresh_formatting_books__book_id__formatting_post */
+        Body_refresh_formatting_books__book_id__formatting_post: {
+            /** File */
+            file: string;
         };
         /** Body_upload_book_books_post */
         Body_upload_book_books_post: {
@@ -614,6 +675,11 @@ export interface components {
              * @default []
              */
             shelf_ids: number[];
+            /**
+             * Has Source
+             * @default false
+             */
+            has_source: boolean;
         };
         /** BookShelvesIn */
         BookShelvesIn: {
@@ -667,6 +733,23 @@ export interface components {
              * @default yellow
              */
             color: string;
+        };
+        /** ImageOut */
+        ImageOut: {
+            /** Src */
+            src: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Css Width */
+            css_width?: string | null;
+            /** Alt */
+            alt: string;
+            /** Off */
+            off: number;
+            /** Inline */
+            inline: boolean;
         };
         /** LinkIn */
         LinkIn: {
@@ -796,6 +879,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** UploadOut */
+        UploadOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Last Read At */
+            last_read_at?: string | null;
+            /**
+             * Shelf Ids
+             * @default []
+             */
+            shelf_ids: number[];
+            /**
+             * Has Source
+             * @default false
+             */
+            has_source: boolean;
+            /** Created */
+            created: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -873,6 +981,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_formatting_books__book_id__formatting_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_refresh_formatting_books__book_id__formatting_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1095,6 +1238,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BlockOut"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_image_books__book_id__images__image_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

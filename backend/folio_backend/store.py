@@ -149,7 +149,8 @@ def list_books(conn, book_id=None):
     """Books with their shelf memberships and last-read time (for library sorts)."""
     where, args = ("WHERE b.id = ?", (book_id,)) if book_id is not None else ("", ())
     rows = conn.execute(
-        "SELECT b.id, b.title, b.author, b.created_at, rp.updated_at AS last_read_at "
+        "SELECT b.id, b.title, b.author, b.created_at, rp.updated_at AS last_read_at, "
+        "EXISTS (SELECT 1 FROM book_sources s WHERE s.book_id = b.id) AS has_source "
         "FROM books b LEFT JOIN reading_position rp ON rp.book_id = b.id "
         f"{where} ORDER BY b.id", args).fetchall()
     shelves = {}
@@ -257,3 +258,20 @@ def delete_link(conn, link_id):
 def delete_summary(conn, summary_id):
     conn.execute("DELETE FROM summaries WHERE id = ?", (summary_id,))
     conn.commit()
+
+
+def images_by_block(conn, book_id, chapter_id=None):
+    """{block id: [picture, ...]} for a book, or one of its chapters."""
+    sql = ("SELECT i.* FROM book_images i JOIN blocks b ON b.id = i.block_id "
+           "WHERE i.book_id = ?")
+    params = [book_id]
+    if chapter_id is not None:
+        sql += " AND b.chapter_id = ?"
+        params.append(chapter_id)
+    out = {}
+    for r in conn.execute(sql + " ORDER BY i.order_idx", params):
+        out.setdefault(r["block_id"], []).append({
+            "src": f"/books/{book_id}/images/{r['id']}?v={r['crc']:08x}",
+            **{k: r[k] for k in ("width", "height", "css_width", "alt", "off")},
+            "inline": bool(r["inline"])})
+    return out

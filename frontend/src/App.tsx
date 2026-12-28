@@ -38,31 +38,33 @@ export function App() {
   return (
     <ThemeProvider>
       <HashRouter>
-        <header className={styles.header}>
-          <Link to="/" className={styles.brand}>folio</Link>
-          <div className={styles.right}>
-            <LeaseBanner />
-            <button type="button" className={styles.agentBtn} onClick={onMenu}>
-              {buttonLabel}
-            </button>
-            <ThemeControls />
-          </div>
-        </header>
-        <div className={styles.split}>
-          <div className={styles.pane} hidden={!showReader}>
-            <Routes>
-              <Route path="/" element={<LibraryScreen />} />
-              <Route path="/book/:bookId" element={<ReaderShell />} />
-              <Route path="/notes" element={<GlobalNotesView />} />
-              <Route path="/book/:bookId/notes" element={<NotesView />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </div>
-          {everOpened && (
-            <div className={styles.pane} hidden={!showAgent}>
-              <AgentPanel active={showAgent} hidden={!showAgent} />
+        <div className={styles.app}>
+          <header className={styles.header}>
+            <Link to="/" className={styles.brand}>folio</Link>
+            <div className={styles.right}>
+              <LeaseBanner />
+              <button type="button" className={styles.agentBtn} onClick={onMenu}>
+                {buttonLabel}
+              </button>
+              <ThemeControls />
             </div>
-          )}
+          </header>
+          <div className={styles.split}>
+            <div className={styles.pane} hidden={!showReader}>
+              <Routes>
+                <Route path="/" element={<LibraryScreen />} />
+                <Route path="/book/:bookId" element={<ReaderShell />} />
+                <Route path="/notes" element={<GlobalNotesView />} />
+                <Route path="/book/:bookId/notes" element={<NotesView />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </div>
+            {everOpened && (
+              <div className={styles.pane} hidden={!showAgent}>
+                <AgentPanel active={showAgent} hidden={!showAgent} />
+              </div>
+            )}
+          </div>
         </div>
       </HashRouter>
     </ThemeProvider>

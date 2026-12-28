@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { Paginator, type PaginatorHandle } from './Paginator';
@@ -145,6 +145,101 @@ test('re-paginates when the reader text size changes', async () => {
       delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop];
     }
   }
+});
+
+test('goToBlock lands on the right page when starting from a later page', () => {
+  // Block 2 starts on the second page. Rects are live, so both move with the translate.
+  const ref = createRef<PaginatorHandle>();
+  const orig = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const flow = this.closest<HTMLElement>('[data-folio-flow]');
+    const shift = Number(/translateX\((-?\d+)px\)/.exec(flow?.style.transform ?? '')?.[1] ?? 0);
+    const x = this.dataset.blockId === '2' ? 400 : 0;
+    return new DOMRect(x + shift, 0, 400, 100);
+  };
+  vi.stubGlobal('DOMRect', class { constructor(public left: number, public top: number, public width: number, public height: number) {} get right() { return this.left + this.width; } });
+  try {
+    withLayout(400, 2000, () => {
+      render(
+        <Paginator ref={ref} resetKey={1}>
+          <p data-block-id="1">one</p>
+          <p data-block-id="2">two</p>
+        </Paginator>,
+      );
+      const next = screen.getByRole('button', { name: /next page/i });
+      for (let i = 0; i < 3; i++) fireEvent.click(next);
+      expect(screen.getByText('4 / 5')).toBeInTheDocument();
+      act(() => ref.current!.goToBlock(2));
+      expect(screen.getByText('2 / 5')).toBeInTheDocument();
+    });
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = orig;
+    vi.unstubAllGlobals();
+  }
+});
+
+test('paging past either edge asks for the neighbouring chapter instead of reporting a page', () => {
+  withLayout(400, 800, () => {
+    const onPastEdge = vi.fn();
+    const onPageBlock = vi.fn();
+    const { container } = render(
+      <Paginator resetKey={1} onPastEdge={onPastEdge} onPageBlock={onPageBlock}>
+        <p data-block-id="1" data-block-type="para">hello</p>
+      </Paginator>,
+    );
+    const vp = container.querySelector('[data-folio-flow]')!.parentElement!;
+    swipe(vp, 100, 100, 300, 110); // back from the first page
+    expect(onPastEdge).toHaveBeenLastCalledWith(-1);
+    expect(onPageBlock).not.toHaveBeenCalled();
+    swipe(vp, 300, 100, 100, 110);
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    expect(onPastEdge).toHaveBeenCalledTimes(1);
+    swipe(vp, 300, 100, 100, 110); // on from the last page
+    expect(onPastEdge).toHaveBeenLastCalledWith(1);
+  });
+});
+
+test('switching to one page at a time re-paginates, and back', () => {
+  // Content twice as long in one column as in two.
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get(this: HTMLElement) { return parseFloat(this.style.columnWidth) > 400 ? 4800 : 2400; },
+  });
+  try {
+    const page = (single: boolean) => (
+      <Paginator resetKey={1} singlePage={single}><p data-block-id="1">hello</p></Paginator>
+    );
+    const { rerender } = render(page(false));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    rerender(page(true));
+    expect(screen.getByText('1 / 6')).toBeInTheDocument();
+    rerender(page(false));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+  } finally {
+    for (const prop of ['clientWidth', 'scrollWidth']) {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop];
+    }
+  }
+});
+
+test('goToEnd shows the last page', () => {
+  const ref = createRef<PaginatorHandle>();
+  withLayout(400, 1200, () => {
+    render(<Paginator ref={ref} resetKey={1}><p data-block-id="1">hello</p></Paginator>);
+    act(() => ref.current!.goToEnd());
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  });
+});
+
+test('arrow keys typed in a field do not turn pages', () => {
+  withLayout(400, 1200, () => {
+    render(<><textarea aria-label="note" /><Paginator resetKey={1}><p data-block-id="1">hello</p></Paginator></>);
+    fireEvent.keyDown(screen.getByLabelText('note'), { key: 'ArrowRight' });
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+  });
 });
 
 test('does not report a page block on initial render (only user page turns report)', () => {

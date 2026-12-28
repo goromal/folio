@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Book, type Shelf } from '../api/client';
 import { UploadDropzone } from './UploadDropzone';
+import { FormattingButton } from './FormattingButton';
 import { ShelfPicker } from './ShelfPicker';
 import { DeleteBookDialog } from './DeleteBookDialog';
 import { SORT_LABELS, groupByLetter, matchesQuery, sortBooks, type SortMode } from './librarySort';
@@ -131,6 +132,14 @@ export function LibraryScreen() {
   const shelfChips = (b: Book) => (b.shelf_ids ?? [])
     .map((id) => shelfName.get(id))
     .filter((n): n is string => !!n);
+
+  const formatting = (b: Book) => !b.has_source && (
+    <FormattingButton
+      book={b}
+      onDone={() => { setError(null); void refresh(); }}
+      onError={setError}
+    />
+  );
 
   const actions = (b: Book) => (
     <span className={styles.actions}>
@@ -296,6 +305,7 @@ export function LibraryScreen() {
                   {shelfChips(b).length > 0 && (
                     <span className={styles.tags}>{shelfChips(b).join(' · ')}</span>
                   )}
+                  <span className={styles.cardFormat}>{formatting(b)}</span>
                   {actions(b)}
                 </li>
               ))}
@@ -307,7 +317,7 @@ export function LibraryScreen() {
                   <Link to={`/book/${b.id}`} className={styles.rowTitle}>{b.title}</Link>
                   <span className={styles.author}>{b.author ?? ''}</span>
                   <span className={styles.tags}>{shelfChips(b).join(' · ')}</span>
-                  {actions(b)}
+                  <span className={styles.rowActions}>{formatting(b)}{actions(b)}</span>
                 </li>
               ))}
             </ul>
