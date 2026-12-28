@@ -1,26 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentApi, AgentError, type AgentSession } from '../api/client';
-import { installTerminalControls, keepAboveKeyboard, type Modifiers, type TerminalControls } from './terminalControls';
-import { mountComposer } from './composer';
+import { AgentComposer, AgentSecret, AgentTerminal } from './shared';
 import { SessionStrip, sessionLabel } from './SessionStrip';
 import type { AgentSeed } from './passageSeed';
 import styles from './AgentPanel.module.css';
 
 const STORAGE_KEY = 'folio.agentSession';
-
-// Masked text field instead of type="password" so the browser never offers to
-// save it; falls back to a real password field where the CSS mask is unsupported.
-const SECRET_INPUT_PROPS = {
-  type: typeof CSS?.supports === 'function' && CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password',
-  autoComplete: 'off',
-  autoCapitalize: 'off',
-  autoCorrect: 'off',
-  spellCheck: false,
-  'data-1p-ignore': 'true',
-  'data-lpignore': 'true',
-  'data-bwignore': 'true',
-  'data-form-type': 'other',
-} as const;
 
 // localStorage can throw (private mode, locked-down webview); never let that
 // break the auth flow — treat storage as a best-effort convenience.
@@ -46,16 +31,6 @@ function clearStored(): void {
   }
 }
 
-// iOS zooms the whole page into a focused field whose text is under 16px, and
-// xterm's hidden input is. The app's own fields are covered in tokens.css.
-function zoomSafe(e: { currentTarget: HTMLIFrameElement }): void {
-  const doc = e.currentTarget.contentDocument;
-  if (!doc?.head) return;
-  const style = doc.createElement('style');
-  style.textContent = '.xterm-helper-textarea { font-size: 16px !important; }';
-  doc.head.appendChild(style);
-}
-
 type Phase = 'loading' | 'login' | 'ready';
 const REFRESH_MS = 15_000;
 
@@ -72,57 +47,42 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
   const [sessions, setSessions] = useState<AgentSession[]>([]);
   const [session, setSession] = useState<string | null>(null);
   const showTerminal = phase === 'ready' && session != null && !seed;
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const initialized = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
-  const controlsRef = useRef<TerminalControls | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [modifiers, setModifiers] = useState<Modifiers>({ ctrl: false, shift: false });
-  const [copyLabel, setCopyLabel] = useState('Copy');
-  const [pasteLabel, setPasteLabel] = useState('Paste');
-  const [openLabel, setOpenLabel] = useState('Open URL');
+  const keysRef = useRef<HTMLDivElement>(null);
+  const passwordRef = useRef<ReturnType<typeof AgentSecret.mask> | null>(null);
 
-  // Same-origin ttyd controls and touch gestures, mirroring Agent UI.
+  // Key bar and touch gestures for the same-origin ttyd terminal.
   useEffect(() => {
-    if (!showTerminal || !frameRef.current) return;
-    const installed = installTerminalControls(frameRef.current, setSelecting, setModifiers);
-    controlsRef.current = installed.controls;
+    if (!showTerminal || !frameRef.current || !keysRef.current) return;
+    const terminal = AgentTerminal.mount(frameRef.current, { className: styles.keys });
+    keysRef.current.append(terminal.nav);
     return () => {
-      controlsRef.current = null;
-      installed.cleanup();
+      terminal.cleanup();
+      terminal.nav.remove();
     };
   }, [showTerminal, session]);
 
   useEffect(() => {
     if (phase !== 'ready' || hidden || !panelRef.current) return;
-    return keepAboveKeyboard(panelRef.current);
+    return AgentTerminal.keepAboveKeyboard(panelRef.current);
   }, [phase, hidden]);
 
-  // Native composer (port of flasks' shared agent_composer.js): typed text is
-  // posted to the backend, which pastes it into the tmux pane via agent-send.
+  // Native composer: typed text is posted to the backend, which pastes it into
+  // the tmux pane via agent-send.
   useEffect(() => {
     const host = composerRef.current;
     if (!showTerminal || !session || !host) return;
-    const composer = mountComposer(host, {
+    const composer = AgentComposer.mount(host, {
       draftKey: `folio-agent-draft:${session}`,
       send: (text) => agentApi.send(session, text, csrf),
     });
     return () => composer.form.remove();
   }, [showTerminal, session, csrf]);
-
-  const flashResult = async (
-    action: (() => Promise<string>) | undefined,
-    setLabel: (label: string) => void,
-    original: string,
-  ) => {
-    if (!action) return;
-    setLabel(await action());
-    window.setTimeout(() => setLabel(original), 1200);
-  };
 
   const select = useCallback((name: string | null) => {
     setSession(name);
@@ -191,14 +151,12 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
     };
   }, [active, enterAuthed]);
 
-  const onLogin = async (e: FormEvent) => {
-    e.preventDefault();
+  const onLogin = async () => {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      const cfg = await agentApi.login(password);
-      setPassword('');
+      const cfg = await agentApi.login(passwordRef.current?.secret ?? '');
       await enterAuthed(cfg.csrf, cfg.agents);
     } catch (err) {
       const kind = err instanceof AgentError ? err.kind : 'error';
@@ -274,17 +232,20 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
       {phase === 'loading' && <p className={styles.msg}>Loading…</p>}
 
       {phase === 'login' && (
-        <form className={styles.center} onSubmit={onLogin}>
+        // Not a <form>: submitting one makes iOS Safari offer to save the password.
+        <div className={styles.center}>
           <label className={styles.field}>
             Companion password
             <input
-              {...SECRET_INPUT_PROPS} className={styles.secret} value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              ref={(input) => {
+                if (input && passwordRef.current !== input) passwordRef.current = AgentSecret.mask(input);
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter') void onLogin(); }}
             />
           </label>
-          <button type="submit" disabled={busy}>Unlock</button>
+          <button type="button" disabled={busy} onClick={onLogin}>Unlock</button>
           {error && <p className={styles.error}>{error}</p>}
-        </form>
+        </div>
       )}
 
       {phase === 'ready' && sessions.length > 0 && (
@@ -324,56 +285,12 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
           <iframe
             key={session}
             ref={frameRef}
-            onLoad={zoomSafe}
             className={styles.frame}
             title="Agent terminal"
             src={`/folio/agent/terminal/?arg=${encodeURIComponent(session)}`}
           />
           <div ref={composerRef} className={styles.composer} />
-          <nav className={styles.keys} aria-label="Terminal keys">
-            <button
-              type="button" className={selecting ? styles.active : undefined}
-              aria-pressed={selecting} title="Drag across terminal text to select it"
-              onClick={() => controlsRef.current?.toggleSelection()}
-            >
-              {selecting ? 'Drag text' : 'Select'}
-            </button>
-            <button type="button" onClick={() => flashResult(
-              controlsRef.current?.copy.bind(controlsRef.current), setCopyLabel, 'Copy',
-            )}>{copyLabel}</button>
-            <button
-              type="button" title="Open the selected URL, or the latest URL in the terminal"
-              onClick={() => {
-                const result = controlsRef.current ? controlsRef.current.openUrl() : 'Not ready';
-                if (result) void flashResult(async () => result, setOpenLabel, 'Open URL');
-              }}
-            >{openLabel}</button>
-            <button type="button" onClick={() => flashResult(
-              controlsRef.current?.paste.bind(controlsRef.current), setPasteLabel, 'Paste',
-            )}>{pasteLabel}</button>
-            <button
-              type="button" className={modifiers.ctrl ? styles.active : undefined}
-              aria-pressed={modifiers.ctrl} aria-label="Control (applies to next key)"
-              onClick={() => controlsRef.current?.toggleCtrl()}
-            >Ctrl</button>
-            <button
-              type="button" className={modifiers.shift ? styles.active : undefined}
-              aria-pressed={modifiers.shift} aria-label="Shift (applies to next key)"
-              onClick={() => controlsRef.current?.toggleShift()}
-            >Shift</button>
-            {[
-              ['Esc', 'Escape', 27], ['Tab', 'Tab', 9], ['↑', 'ArrowUp', 38],
-              ['↓', 'ArrowDown', 40], ['←', 'ArrowLeft', 37], ['→', 'ArrowRight', 39],
-              ['↵', 'Enter', 13],
-            ].map(([label, key, code]) => (
-              <button key={key} type="button" aria-label={String(key)} onClick={() =>
-                controlsRef.current?.pressKey(String(key), Number(code))
-              }>{label}</button>
-            ))}
-            <button type="button" aria-label="Control C" onClick={() =>
-              controlsRef.current?.pressKey('c', 67, true)
-            }>^C</button>
-          </nav>
+          <div ref={keysRef} className={styles.keysHost} />
         </div>
       )}
     </section>

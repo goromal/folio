@@ -1,5 +1,5 @@
 import { fireEvent } from '@testing-library/react';
-import { mountComposer } from './composer';
+import { AgentComposer } from '.';
 
 const KEY = 'folio-agent-draft:folio-agent--claude--0123abcd';
 
@@ -16,7 +16,7 @@ function deferred() {
 function setup(send: (text: string) => Promise<unknown> = vi.fn().mockResolvedValue(undefined)) {
   const host = document.createElement('div');
   document.body.appendChild(host);
-  const composer = mountComposer(host, { draftKey: KEY, send });
+  const composer = AgentComposer.mount(host, { draftKey: KEY, send });
   return { host, send, ...composer };
 }
 
@@ -149,7 +149,7 @@ test('fits again once a detached host is attached (budget/Assistant mount patter
   const host = document.createElement('div');
   // Not appended to document.body: mirrors budget/Assistant mounting into a
   // host that is only inserted into the page afterward.
-  const { form, textarea } = mountComposer(host, { draftKey: KEY, send: vi.fn() });
+  const { form, textarea } = AgentComposer.mount(host, { draftKey: KEY, send: vi.fn() });
   expect(form.isConnected).toBe(false);
   const fitSpy = vi.spyOn(textarea.style, 'height', 'set');
   document.body.appendChild(host);

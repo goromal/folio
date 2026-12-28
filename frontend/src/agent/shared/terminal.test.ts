@@ -1,4 +1,4 @@
-import { installTerminalControls, keepAboveKeyboard } from './terminalControls';
+import { AgentTerminal } from '.';
 
 function setupTerminal() {
   const iframe = document.createElement('iframe');
@@ -25,9 +25,11 @@ function setupTerminal() {
     select: vi.fn(),
   };
   Object.defineProperty(iframe.contentWindow!, 'term', { value: term, configurable: true });
-  const onModifiersChange = vi.fn();
-  const installed = installTerminalControls(iframe, vi.fn(), onModifiersChange);
-  return { iframe, helper, term, onModifiersChange, ...installed };
+  const installed = AgentTerminal.install(iframe, vi.fn());
+  const armed = { ctrl: false, shift: false };
+  installed.controls.onCtrlChange = (on) => { armed.ctrl = on; };
+  installed.controls.onShiftChange = (on) => { armed.shift = on; };
+  return { iframe, helper, term, armed, ...installed };
 }
 
 afterEach(() => {
@@ -40,7 +42,7 @@ test('sends an on-screen key to xterm with its legacy key code', () => {
   const keydown = vi.fn();
   helper.addEventListener('keydown', keydown);
 
-  controls.sendKey('ArrowLeft', 37);
+  controls.pressKey('ArrowLeft', 37);
 
   expect(keydown).toHaveBeenCalledOnce();
   const event = keydown.mock.calls[0][0] as KeyboardEvent;
@@ -58,12 +60,12 @@ function recordKeys(helper: HTMLElement) {
 }
 
 test('sticky Ctrl and Shift apply to the next on-screen key, then release', () => {
-  const { controls, cleanup, helper, onModifiersChange } = setupTerminal();
+  const { controls, cleanup, helper, armed } = setupTerminal();
   const keys = recordKeys(helper);
 
   controls.toggleCtrl();
   controls.toggleShift();
-  expect(onModifiersChange).toHaveBeenLastCalledWith({ ctrl: true, shift: true });
+  expect(armed).toEqual({ ctrl: true, shift: true });
   controls.pressKey('ArrowLeft', 37);
   controls.pressKey('Tab', 9);
 
@@ -71,7 +73,7 @@ test('sticky Ctrl and Shift apply to the next on-screen key, then release', () =
     { key: 'ArrowLeft', keyCode: 37, ctrl: true, shift: true },
     { key: 'Tab', keyCode: 9, ctrl: false, shift: false },
   ]);
-  expect(onModifiersChange).toHaveBeenLastCalledWith({ ctrl: false, shift: false });
+  expect(armed).toEqual({ ctrl: false, shift: false });
   cleanup();
 });
 
@@ -92,14 +94,9 @@ test('sticky Ctrl turns the next phone-keyboard letter into a Ctrl key', () => {
   cleanup();
 });
 
-test('internal keystrokes are not captured by an armed Ctrl', () => {
-  const { controls, cleanup, helper } = setupTerminal();
-  const keys = recordKeys(helper);
-
-  controls.toggleCtrl();
-  controls.sendKey('[', 219);
-
-  expect(keys).toEqual([{ key: '[', keyCode: 219, ctrl: false, shift: false }]);
+test("keeps iOS from zooming into xterm's hidden input", () => {
+  const { iframe, cleanup } = setupTerminal();
+  expect(iframe.contentDocument!.querySelector('style')!.textContent).toContain('font-size: 16px');
   cleanup();
 });
 
@@ -188,7 +185,7 @@ test('keepAboveKeyboard pads the host to the visible part of the screen', () => 
     return [host.style.paddingTop, host.style.paddingBottom];
   };
 
-  const cleanup = keepAboveKeyboard(host);
+  const cleanup = AgentTerminal.keepAboveKeyboard(host);
   expect(show({})).toEqual(['', '']);
   expect(show({ height: 450 })).toEqual(['', '350px']); // keyboard open
   expect(show({ offsetTop: 200 })).toEqual(['150px', '150px']); // page panned up

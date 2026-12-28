@@ -32,6 +32,7 @@ test('login then pick agent renders the terminal iframe', async () => {
   const pw = await screen.findByLabelText('Companion password');
   await userEvent.type(pw, 'pw');
   await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+  expect(agentApi.login).toHaveBeenCalledWith('pw');
   const claude = await screen.findByRole('button', { name: 'claude' });
   await userEvent.click(claude);
   const frame = await screen.findByTitle<HTMLIFrameElement>('Agent terminal');
@@ -127,6 +128,15 @@ test('closing the session removes the composer', async () => {
   await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
   await screen.findByText('Start an agent session');
   expect(screen.queryByLabelText('Message to send')).toBeNull();
+});
+
+test('the password field shows only dots and is not in a form', async () => {
+  render(<AgentPanel active />);
+  const field = await screen.findByLabelText<HTMLInputElement>('Companion password');
+  await userEvent.type(field, 'pqw{Backspace}w{Enter}');
+  expect(field.value).toBe('•••');
+  expect(field.closest('form')).toBeNull();
+  expect(agentApi.login).toHaveBeenCalledWith('pqw');
 });
 
 test('a failed login shows an error', async () => {
