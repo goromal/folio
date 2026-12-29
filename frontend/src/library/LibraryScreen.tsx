@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Book, type Shelf } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { UploadDropzone } from './UploadDropzone';
 import { FormattingButton } from './FormattingButton';
 import { ShelfPicker } from './ShelfPicker';
@@ -41,11 +42,8 @@ export function LibraryScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState<Book | null>(null);
 
-  useEffect(() => {
-    void api.getLastPosition().then((p) => setLastBookId(p?.book_id ?? null)).catch(() => {});
-  }, []);
-
   const refresh = useCallback(async () => {
+    void api.getLastPosition().then((p) => setLastBookId(p?.book_id ?? null)).catch(() => {});
     try {
       const [b, s] = await Promise.all([api.listBooks(), api.listShelves()]);
       setBooks(b);
@@ -58,6 +56,7 @@ export function LibraryScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useLiveRefresh(() => void refresh());
 
   const update = (p: Partial<Prefs>) => {
     setPrefs((old) => {

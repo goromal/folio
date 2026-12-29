@@ -95,5 +95,7 @@ class ChangeBroadcastMiddleware:
         if (scope["method"] in ("POST", "PUT", "DELETE")
                 and 200 <= status["code"] < 300
                 and not scope["path"].startswith("/view/")
-                and not scope["path"].endswith(("/position", "/reading-activity"))):
+                and not scope["path"].endswith(("/position", "/reading-activity"))
+                # A chat message to an agent changes nothing the UI shows.
+                and not (scope["path"].startswith("/agent/") and scope["path"].endswith(("/send", "/login")))):
             await self.view.publish_change()

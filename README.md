@@ -13,7 +13,7 @@ by [anixpkgs](https://github.com/goromal/anixpkgs) (consumed as a non-flake inpu
 | Dir | Stack | Purpose |
 | --- | --- | --- |
 | `backend/` | Python (FastAPI) | Data model, SQLite schema, EPUB ingestion, CRUD + FTS5 search API. Source of truth. |
-| `frontend/` | TypeScript SPA | Reader (side-by-side block-flow, cross-page selection), markup tools, notes view. Served at `/folio`. |
+| `frontend/` | TypeScript SPA | Reader (side-by-side block-flow, cross-page selection), markup tools, notes view. Served at `/folio/`, calling the API at `/folio/api/` (the same routes as the backend's root). |
 | `desktop/` | Electron | Thin shell that loads the local served SPA (full parity with web). |
 | `mcp/` | Python | MCP server over the backend API: nav/search, notes/passages/links, summaries, Notion export. |
 

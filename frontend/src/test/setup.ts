@@ -9,3 +9,11 @@ class ResizeObserverStub {
 if (!('ResizeObserver' in globalThis)) {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverStub;
 }
+
+// Nor an EventSource; one that never delivers is enough to render the whole app.
+class EventSourceStub {
+  close() {}
+}
+if (!('EventSource' in globalThis)) {
+  (globalThis as unknown as { EventSource: unknown }).EventSource = EventSourceStub;
+}

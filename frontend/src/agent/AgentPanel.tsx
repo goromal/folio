@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentApi, AgentError, type AgentSession } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { AgentComposer, AgentSecret, AgentTerminal } from './shared';
 import { SessionStrip, sessionLabel } from './SessionStrip';
 import type { AgentSeed } from './passageSeed';
@@ -116,15 +117,17 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
   }, [refresh, select]);
 
   // Sessions also start and end elsewhere (another device, the agent exiting).
-  useEffect(() => {
+  // Folio announces the ones it starts or ends; the timer catches the rest.
+  const update = useCallback(async () => {
     if (phase !== 'ready' || !active) return;
-    const update = async () => {
-      const live = await refresh();
-      if (live && session && !live.some((s) => s.name === session)) select(null);
-    };
+    const live = await refresh();
+    if (live && session && !live.some((s) => s.name === session)) select(null);
+  }, [phase, active, session, refresh, select]);
+  useEffect(() => {
     const timer = window.setInterval(() => void update(), REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [phase, active, session, refresh, select]);
+  }, [update]);
+  useLiveRefresh(() => void update());
 
   // Initialize once the panel first becomes active.
   useEffect(() => {

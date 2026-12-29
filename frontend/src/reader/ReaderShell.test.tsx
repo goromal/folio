@@ -159,12 +159,48 @@ test('a ?focus deep link loads the target chapter', async () => {
   );
 });
 
+/** Deliver an event to everything subscribed, as the shared stream does. */
+function broadcast(e: unknown) {
+  (subscribeEvents as ReturnType<typeof vi.fn>).mock.calls.forEach(([cb]) => cb(e));
+}
+
+test('a note added elsewhere appears in the open passage panel, keeping a draft', async () => {
+  const passage = {
+    id: 3, book_id: 7, start_block: 10, start_off: 0, end_block: 10, end_off: 5,
+    chapter_id: 1, preview: 'First', link_count: 0, highlights: [], notes: [], tags: [],
+  };
+  const getPassage = api.getPassage as ReturnType<typeof vi.fn>;
+  getPassage.mockResolvedValue(passage);
+  (api.listPassages as ReturnType<typeof vi.fn>).mockResolvedValue([passage]);
+  const { container } = renderReader();
+  await screen.findByText('First chapter.');
+  const text = container.querySelector('[data-block-id="10"]')!;
+  const at = document.createRange();
+  at.setStart(document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode()!, 2);
+  Object.assign(document, { caretRangeFromPoint: () => at });
+  try {
+    await waitFor(async () => {
+      await userEvent.click(text);
+      expect(screen.getByLabelText('New note')).toBeInTheDocument();
+    });
+    await userEvent.type(screen.getByLabelText('New note'), 'my draft');
+    getPassage.mockResolvedValue({ ...passage, notes: [{ id: 1, body: 'From the agent' }] });
+    act(() => broadcast({ type: 'changed' }));
+    expect(await screen.findByText('From the agent')).toBeInTheDocument();
+    expect(screen.getByLabelText('New note')).toHaveValue('my draft');
+    getPassage.mockRejectedValue(new Error('404 passage not found'));
+    act(() => broadcast({ type: 'changed' }));
+    await waitFor(() => expect(screen.queryByLabelText('New note')).not.toBeInTheDocument());
+  } finally {
+    delete (document as unknown as { caretRangeFromPoint?: unknown }).caretRangeFromPoint;
+  }
+});
+
 test('a changed event refetches passages (live sync)', async () => {
   renderReader();
   await screen.findByText('First chapter.');
-  const cb = (subscribeEvents as ReturnType<typeof vi.fn>).mock.calls[0][0] as (e: unknown) => void;
   const before = (api.listPassages as ReturnType<typeof vi.fn>).mock.calls.length;
-  act(() => cb({ type: 'changed' }));
+  act(() => broadcast({ type: 'changed' }));
   await waitFor(() =>
     expect((api.listPassages as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(before),
   );

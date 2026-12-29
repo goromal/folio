@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, subscribeEvents, type Block, type Chapter, type Focus, type Link, type PassageDetail } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { BlockList } from './BlockList';
 import { TocDrawer } from './TocDrawer';
 import { Paginator, type PaginatorHandle } from './Paginator';
@@ -104,11 +105,9 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
     setActiveChapter(next.id);
   }, [chapters, activeChapter, loadedChapter, creditPage]);
 
-  // Live events: focus drives view-follow; 'changed' re-fetches passages so agent
-  // (MCP) edits show up without a manual refresh (debounced to coalesce bursts).
+  // Live events: focus drives view-follow.
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const off = subscribeEvents((e) => {
+    return subscribeEvents((e) => {
       if (e.type === 'focus') {
         if (e.book_id !== id) {
           // Live-follow a real agent goto to another book, but ignore the stale
@@ -119,17 +118,8 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
         }
         if (e.chapter_id != null) setActiveChapter(e.chapter_id);
         setPendingFocus(e);
-      } else if (e.type === 'changed') {
-        clearTimeout(t);
-        t = setTimeout(() => {
-          void api.listPassages(id).then(setPassages).catch((err) => setError(String(err)));
-        }, 300);
       }
     });
-    return () => {
-      clearTimeout(t);
-      off();
-    };
   }, [id, navigate]);
 
   // Deep link: /book/:id?focus=<block>&ch=<chapter> jumps to a passage.
@@ -298,6 +288,24 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
     setOpenLinks(links);
     setOpenPassage(detail);
   }
+
+  // Agent edits, and those from other devices, show up in the page and the open panel.
+  // The panel keeps its own drafts, so replacing its passage loses no typing.
+  const openPassageId = useRef<number | null>(null);
+  openPassageId.current = openPassage?.id ?? null;
+  useLiveRefresh(() => {
+    void refreshPassages();
+    const pid = openPassageId.current;
+    if (pid == null) return;
+    void Promise.all([api.getPassage(pid), api.getLinks(pid)]).then(([detail, links]) => {
+      if (openPassageId.current !== pid) return; // closed or switched meanwhile
+      setOpenLinks(links);
+      setOpenPassage(detail);
+    }).catch((e) => {
+      const deleted = e instanceof Error && e.message.startsWith('404');
+      if (deleted && openPassageId.current === pid) setOpenPassage(null);
+    });
+  });
 
   async function quickCreateAndOpen(anchor: PassageAnchor) {
     const pid = await createPassageFrom(anchor);

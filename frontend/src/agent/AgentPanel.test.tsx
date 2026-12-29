@@ -7,6 +7,7 @@ vi.mock('../api/client', async (importActual) => {
   const actual = await importActual<typeof import('../api/client')>();
   return {
     ...actual, // keep AgentError et al. real
+    subscribeEvents: vi.fn(() => () => {}),
     agentApi: {
       authCheck: vi.fn(), login: vi.fn(), config: vi.fn(),
       listSessions: vi.fn(), spawn: vi.fn(), kill: vi.fn(), send: vi.fn(), rename: vi.fn(),

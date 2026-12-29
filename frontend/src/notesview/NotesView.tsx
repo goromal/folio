@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import { api, subscribeEvents, type Chapter, type PassageDetail, type Summary } from '../api/client';
+import { api, type Chapter, type PassageDetail, type Summary } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { Markdown } from '../markdown/Markdown';
 import { fuzzyMatch } from './fuzzy';
 import { AutoTextarea } from '../ui/AutoTextarea';
@@ -35,13 +36,7 @@ export function NotesView() {
   }, [id]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const off = subscribeEvents((e) => {
-      if (e.type === 'changed') { clearTimeout(t); t = setTimeout(() => { void load(); }, 300); }
-    });
-    return () => { clearTimeout(t); off(); };
-  }, [load]);
+  useLiveRefresh(() => void load());
 
   function selectTab(next: Tab) {
     setTab(next);

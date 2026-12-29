@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 from folio_backend import epub_images, formatting, ingest, search as search_mod, store
 from folio_backend import lease as lease_mod
 from folio_backend.lease import LeaseEnforcementMiddleware
+from folio_backend.api_prefix import ApiPrefixMiddleware
 from folio_backend.db import connect, init_db
 from folio_backend.models import (
     BookOut, UploadOut, ChapterOut, BlockOut, SearchHit,
@@ -41,6 +42,7 @@ def create_app(db_path, static_dir=None):
     enforce = is_hub or bool(os.environ.get("FOLIO_HUB_HOST"))
     if enforce:
         app.add_middleware(LeaseEnforcementMiddleware, db_path=db_path, machine=machine)
+    app.add_middleware(ApiPrefixMiddleware)  # last added = outermost
 
     def db():
         conn = connect(db_path)
