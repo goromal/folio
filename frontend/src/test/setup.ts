@@ -17,3 +17,8 @@ class EventSourceStub {
 if (!('EventSource' in globalThis)) {
   (globalThis as unknown as { EventSource: unknown }).EventSource = EventSourceStub;
 }
+
+// Nor modal dialogs. Assigned, not spied on, so restoring mocks leaves it in place.
+HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+  this.open = true;
+};
