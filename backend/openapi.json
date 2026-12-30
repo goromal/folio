@@ -21,6 +21,25 @@
         }
       }
     },
+    "/config": {
+      "get": {
+        "summary": "Config",
+        "description": "public_url: where links to this library should point (the hub's folio, ending in\na slash), so a link copied on any machine opens on all of them.",
+        "operationId": "config_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/books": {
       "get": {
         "summary": "List Books",
@@ -400,6 +419,46 @@
                     "$ref": "#/components/schemas/BlockOut"
                   },
                   "title": "Response List Blocks Books  Book Id  Blocks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blocks/{block_id}": {
+      "get": {
+        "summary": "Get Block Place",
+        "description": "Where a block is, to open a link that names only the block.",
+        "operationId": "get_block_place_blocks__block_id__get",
+        "parameters": [
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Block Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockPlaceOut"
                 }
               }
             }
@@ -1752,6 +1811,36 @@
         ],
         "title": "BlockOut"
       },
+      "BlockPlaceOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "book_id": {
+            "type": "integer",
+            "title": "Book Id"
+          },
+          "chapter_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "book_id",
+          "chapter_id"
+        ],
+        "title": "BlockPlaceOut"
+      },
       "Body_refresh_formatting_books__book_id__formatting_post": {
         "properties": {
           "file": {
@@ -1904,6 +1993,26 @@
           "order_idx"
         ],
         "title": "ChapterOut"
+      },
+      "ConfigOut": {
+        "properties": {
+          "public_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "public_url"
+        ],
+        "title": "ConfigOut"
       },
       "DeletionImpactOut": {
         "properties": {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { api, subscribeEvents, type Book, type PassageDetail } from '../api/client';
+import { api, type Book, type PassageDetail } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { Markdown } from '../markdown/Markdown';
 import { fuzzyMatch } from './fuzzy';
 import styles from './NotesView.module.css';
@@ -29,13 +30,7 @@ export function GlobalNotesView() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const off = subscribeEvents((e) => {
-      if (e.type === 'changed') { clearTimeout(t); t = setTimeout(() => { void load(); }, 300); }
-    });
-    return () => { clearTimeout(t); off(); };
-  }, [load]);
+  useLiveRefresh(() => void load());
 
   function selectGroup(next: GroupBy) {
     setGroupBy(next);

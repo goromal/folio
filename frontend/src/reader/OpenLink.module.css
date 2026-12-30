@@ -1,0 +1,4 @@
+.message { max-width: 30rem; margin: 3rem auto; padding: 0 1rem; color: var(--muted); }
+.title { margin: 0 0 0.5rem; font-size: 1.2rem; color: var(--fg); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.actions a { color: inherit; }

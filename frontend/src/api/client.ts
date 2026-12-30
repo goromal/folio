@@ -69,9 +69,9 @@ export interface PassageAnchorInput {
   end_off: number;
 }
 
-// Same-origin: the SPA is served at /folio and the API at the root of the same
-// host:port (browser and Electron alike), so relative paths resolve correctly.
-const BASE = '';
+// The backend answers here as well as at its root, so that the whole app stays under
+// /folio/ on a site it shares with other apps.
+export const BASE = '/folio/api';
 
 // Dispatched on window when the backend rejects a write with 423 (read-only:
 // this machine doesn't hold the lease). LeaseBanner listens to refresh its state.
@@ -100,6 +100,9 @@ function jsonInit(method: string, data: unknown): RequestInit {
 }
 
 export const api = {
+  getConfig: () => req<components['schemas']['ConfigOut']>('/config'),
+  /** Which book and chapter a block is in. */
+  getBlockPlace: (id: number) => req<components['schemas']['BlockPlaceOut']>(`/blocks/${id}`),
   listBooks: () => req<Book[]>('/books'),
   uploadBook: (file: File) => {
     const fd = new FormData();
@@ -183,17 +186,85 @@ export interface Focus {
 
 export type FolioEvent = ({ type: 'focus' } & Focus) | { type: 'changed' };
 
-/** Subscribe to the folio SSE event stream. Returns an unsubscribe. */
-export function subscribeEvents(onEvent: (e: FolioEvent) => void): () => void {
+const RETRY_MS = 5_000;
+const listeners = new Set<(e: FolioEvent) => void>();
+let source: EventSource | null = null;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let everOpen = false;
+let lastFocus: Focus | null = null;
+
+function emit(e: FolioEvent) {
+  [...listeners].forEach((l) => l(e));
+}
+
+function connect() {
+  clearTimeout(retry);
+  source?.close();
   const es = new EventSource(`${BASE}/view/stream`);
+  source = es;
+  es.onopen = () => {
+    // Changes made while disconnected were never delivered, so assume there were some.
+    if (everOpen) emit({ type: 'changed' });
+    everOpen = true;
+  };
   es.onmessage = (ev) => {
+    let e: FolioEvent;
     try {
-      onEvent(JSON.parse(ev.data) as FolioEvent);
+      e = JSON.parse(ev.data) as FolioEvent;
     } catch {
-      /* ignore keep-alive / non-JSON frames */
+      return; // keep-alive / non-JSON frames
+    }
+    if (e.type === 'focus') {
+      // Reconnecting replays the last focus; acting on it twice would move the reader.
+      if (e.replay && e.version === lastFocus?.version) return;
+      lastFocus = e;
+    }
+    emit(e);
+  };
+  es.onerror = () => {
+    // The browser retries a dropped connection, but gives up on an error response
+    // (e.g. a 502 while the backend restarts).
+    if (es.readyState === 2 && source === es) {
+      clearTimeout(retry);
+      retry = setTimeout(connect, RETRY_MS);
     }
   };
-  return () => es.close();
+}
+
+// A phone suspends a page in the background and can leave its stream dead but
+// apparently open, so start a new one whenever the page comes back.
+function onVisible() {
+  if (!document.hidden) connect();
+}
+function onPageShow(e: PageTransitionEvent) {
+  if (e.persisted) connect();
+}
+
+/** Subscribe to the folio event stream (one connection, shared by the whole app).
+ * 'changed' means stored data may differ from what was last fetched. */
+export function subscribeEvents(onEvent: (e: FolioEvent) => void): () => void {
+  listeners.add(onEvent);
+  if (!source) {
+    connect();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onPageShow);
+  } else if (lastFocus) {
+    const focus = lastFocus;
+    queueMicrotask(() => {
+      if (listeners.has(onEvent)) onEvent({ type: 'focus', ...focus, replay: true });
+    });
+  }
+  return () => {
+    listeners.delete(onEvent);
+    if (listeners.size) return;
+    clearTimeout(retry);
+    source?.close();
+    source = null;
+    everOpen = false;
+    lastFocus = null;
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pageshow', onPageShow);
+  };
 }
 
 export interface AgentSession {

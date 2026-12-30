@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentApi, AgentError, type AgentSession } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 import { AgentComposer, AgentSecret, AgentTerminal } from './shared';
+import { EndSessionDialog } from './EndSessionDialog';
 import { SessionStrip, sessionLabel } from './SessionStrip';
 import type { AgentSeed } from './passageSeed';
 import styles from './AgentPanel.module.css';
@@ -49,6 +51,7 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
   const showTerminal = phase === 'ready' && session != null && !seed;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ending, setEnding] = useState<AgentSession | null>(null);
   const initialized = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -116,15 +119,17 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
   }, [refresh, select]);
 
   // Sessions also start and end elsewhere (another device, the agent exiting).
-  useEffect(() => {
+  // Folio announces the ones it starts or ends; the timer catches the rest.
+  const update = useCallback(async () => {
     if (phase !== 'ready' || !active) return;
-    const update = async () => {
-      const live = await refresh();
-      if (live && session && !live.some((s) => s.name === session)) select(null);
-    };
+    const live = await refresh();
+    if (live && session && !live.some((s) => s.name === session)) select(null);
+  }, [phase, active, session, refresh, select]);
+  useEffect(() => {
     const timer = window.setInterval(() => void update(), REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [phase, active, session, refresh, select]);
+  }, [update]);
+  useLiveRefresh(() => void update());
 
   // Initialize once the panel first becomes active.
   useEffect(() => {
@@ -212,7 +217,8 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
   };
 
   const onEnd = async (target: AgentSession) => {
-    if (busy || !window.confirm(`End “${sessionLabel(target)}”? The conversation will be removed.`)) return;
+    setEnding(null);
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -252,8 +258,12 @@ export function AgentPanel({ active, hidden, seed, onSeedDone }: {
         <SessionStrip
           // While a seeded start is pending, the choice below is the only way to start one.
           agents={seed ? [] : agents} sessions={sessions} current={seed ? null : session} busy={busy}
-          onNew={onStart} onOpen={onOpen} onRename={onRename} onEnd={onEnd}
+          onNew={onStart} onOpen={onOpen} onRename={onRename} onEnd={setEnding}
         />
+      )}
+      {ending && (
+        <EndSessionDialog label={sessionLabel(ending)} onCancel={() => setEnding(null)}
+          onConfirm={() => void onEnd(ending)} />
       )}
 
       {phase === 'ready' && !showTerminal && (

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { Link, PassageDetail } from '../api/client';
 import { Markdown } from '../markdown/Markdown';
 import { AutoTextarea } from '../ui/AutoTextarea';
+import { CopyButton } from '../ui/CopyButton';
+import { appLink, webLink } from '../links';
 import styles from './PassagePanel.module.css';
 
 export interface LinkTarget {
@@ -23,6 +25,7 @@ export function PassagePanel({
   linkTargets,
   onCreateLink,
   onRemoveLink,
+  publicUrl,
 }: {
   passage: PassageDetail;
   onAddNote: (body: string) => void;
@@ -37,6 +40,8 @@ export function PassagePanel({
   linkTargets: LinkTarget[];
   onCreateLink: (toPassageId: number) => void;
   onRemoveLink: (linkId: number) => void;
+  /** Base address for the links to copy. */
+  publicUrl: string;
 }) {
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
@@ -60,6 +65,18 @@ export function PassagePanel({
           Discuss with agent
         </button>
       )}
+      <div className={styles.copyLinks}>
+        <CopyButton className={styles.secondary} text={webLink(publicUrl, 'passage', passage.id)}>
+          Copy link
+        </CopyButton>
+        <CopyButton
+          className={styles.secondary}
+          title="Opens the desktop app, on computers that have it"
+          text={appLink('passage', passage.id)}
+        >
+          Copy app link
+        </CopyButton>
+      </div>
 
       <section className={styles.section}>
         <h3 className={styles.heading}>Notes</h3>

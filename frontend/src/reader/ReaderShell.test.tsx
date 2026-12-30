@@ -38,6 +38,7 @@ vi.mock('../api/client', () => ({
     getLastPosition: vi.fn(() => Promise.resolve(null)),
     savePosition: vi.fn(() => Promise.resolve()),
     recordReading: vi.fn(() => Promise.resolve()),
+    getConfig: vi.fn(() => Promise.resolve({ public_url: null })),
   },
   subscribeEvents: vi.fn(() => () => {}),
 }));
@@ -159,12 +160,48 @@ test('a ?focus deep link loads the target chapter', async () => {
   );
 });
 
+/** Deliver an event to everything subscribed, as the shared stream does. */
+function broadcast(e: unknown) {
+  (subscribeEvents as ReturnType<typeof vi.fn>).mock.calls.forEach(([cb]) => cb(e));
+}
+
+test('a note added elsewhere appears in the open passage panel, keeping a draft', async () => {
+  const passage = {
+    id: 3, book_id: 7, start_block: 10, start_off: 0, end_block: 10, end_off: 5,
+    chapter_id: 1, preview: 'First', link_count: 0, highlights: [], notes: [], tags: [],
+  };
+  const getPassage = api.getPassage as ReturnType<typeof vi.fn>;
+  getPassage.mockResolvedValue(passage);
+  (api.listPassages as ReturnType<typeof vi.fn>).mockResolvedValue([passage]);
+  const { container } = renderReader();
+  await screen.findByText('First chapter.');
+  const text = container.querySelector('[data-block-id="10"]')!;
+  const at = document.createRange();
+  at.setStart(document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode()!, 2);
+  Object.assign(document, { caretRangeFromPoint: () => at });
+  try {
+    await waitFor(async () => {
+      await userEvent.click(text);
+      expect(screen.getByLabelText('New note')).toBeInTheDocument();
+    });
+    await userEvent.type(screen.getByLabelText('New note'), 'my draft');
+    getPassage.mockResolvedValue({ ...passage, notes: [{ id: 1, body: 'From the agent' }] });
+    act(() => broadcast({ type: 'changed' }));
+    expect(await screen.findByText('From the agent')).toBeInTheDocument();
+    expect(screen.getByLabelText('New note')).toHaveValue('my draft');
+    getPassage.mockRejectedValue(new Error('404 passage not found'));
+    act(() => broadcast({ type: 'changed' }));
+    await waitFor(() => expect(screen.queryByLabelText('New note')).not.toBeInTheDocument());
+  } finally {
+    delete (document as unknown as { caretRangeFromPoint?: unknown }).caretRangeFromPoint;
+  }
+});
+
 test('a changed event refetches passages (live sync)', async () => {
   renderReader();
   await screen.findByText('First chapter.');
-  const cb = (subscribeEvents as ReturnType<typeof vi.fn>).mock.calls[0][0] as (e: unknown) => void;
   const before = (api.listPassages as ReturnType<typeof vi.fn>).mock.calls.length;
-  act(() => cb({ type: 'changed' }));
+  act(() => broadcast({ type: 'changed' }));
   await waitFor(() =>
     expect((api.listPassages as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(before),
   );
@@ -271,4 +308,35 @@ test('saves work when the first chapter is empty (titlepage) — gate still open
     () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 2, block_id: 20 }),
     { timeout: 1500 },
   );
+});
+
+const linked = {
+  id: 3, book_id: 7, start_block: 20, start_off: 0, end_block: 20, end_off: 6,
+  chapter_id: 2, preview: 'Second', link_count: 0, highlights: [], tags: [],
+  notes: [{ id: 1, body: 'My linked note' }],
+};
+
+test('an outside link opens the passage and its notes, and keeps the saved place until a page turn', async () => {
+  (api.getPassage as ReturnType<typeof vi.fn>).mockResolvedValue(linked);
+  render(inApp(['/book/7?focus=20&ch=2&visit=1&passage=3']));
+  await screen.findByText('Second chapter.');
+  expect(await screen.findByText('My linked note')).toBeInTheDocument();
+  expect(goToBlock).toHaveBeenCalledWith(20);
+  await act(() => new Promise((r) => setTimeout(r, 700))); // past the save delay
+  expect(api.savePosition).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText('test-page-turn'));
+  await waitFor(
+    () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 2, block_id: 42 }),
+    { timeout: 1500 },
+  );
+});
+
+test('a replayed agent goto does not pull the reader off a linked passage', async () => {
+  render(inApp(['/book/7?focus=20&ch=2&visit=1']));
+  act(() => broadcast({ type: 'focus', version: 4, book_id: 7, chapter_id: 1, block_id: 10, replay: true }));
+  await screen.findByText('Second chapter.');
+  expect(goToBlock).not.toHaveBeenCalledWith(10);
+  // A live one still does.
+  act(() => broadcast({ type: 'focus', version: 5, book_id: 7, chapter_id: 1, block_id: 10 }));
+  await waitFor(() => expect(goToBlock).toHaveBeenCalledWith(10));
 });

@@ -6,6 +6,7 @@ import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   LOCKED_EVENT: 'folio:locked',
+  subscribeEvents: vi.fn(() => () => {}),
   api: { getLease: vi.fn(), acquireLease: vi.fn(), releaseLease: vi.fn() },
 }));
 

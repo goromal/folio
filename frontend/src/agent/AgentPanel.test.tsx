@@ -7,6 +7,7 @@ vi.mock('../api/client', async (importActual) => {
   const actual = await importActual<typeof import('../api/client')>();
   return {
     ...actual, // keep AgentError et al. real
+    subscribeEvents: vi.fn(() => () => {}),
     agentApi: {
       authCheck: vi.fn(), login: vi.fn(), config: vi.fn(),
       listSessions: vi.fn(), spawn: vi.fn(), kill: vi.fn(), send: vi.fn(), rename: vi.fn(),
@@ -17,7 +18,6 @@ vi.mock('../api/client', async (importActual) => {
 const mock = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   localStorage.clear();
   mock(agentApi.authCheck).mockResolvedValue(false);
   mock(agentApi.login).mockResolvedValue({ agents: ['claude', 'codex'], csrf: 'C' });
@@ -77,6 +77,7 @@ test('close session kills it and returns to the picker', async () => {
   render(<AgentPanel active />);
   await screen.findByTitle('Agent terminal');
   await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
   expect(agentApi.kill).toHaveBeenCalledWith('folio-agent--claude--0123abcd', 'C');
   expect(await screen.findByText('Start an agent session')).toBeInTheDocument();
 });
@@ -90,6 +91,7 @@ test('failed close keeps the session open and shows an error', async () => {
   render(<AgentPanel active />);
   await screen.findByTitle('Agent terminal');
   await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
   expect(await screen.findByText('Could not close session. Please try again.')).toBeInTheDocument();
   expect(screen.getByTitle('Agent terminal')).toBeInTheDocument();
   expect(localStorage.getItem('folio.agentSession')).toBe('folio-agent--claude--0123abcd');
@@ -126,6 +128,7 @@ test('closing the session removes the composer', async () => {
   render(<AgentPanel active />);
   await screen.findByLabelText('Message to send');
   await userEvent.click(screen.getByRole('button', { name: /^End claude/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'End session' }));
   await screen.findByText('Start an agent session');
   expect(screen.queryByLabelText('Message to send')).toBeNull();
 });
@@ -182,12 +185,17 @@ test('renames a session in place', async () => {
 });
 
 test('declining the confirmation keeps the session', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const native = vi.spyOn(window, 'confirm');
   mock(agentApi.authCheck).mockResolvedValue(true);
   mock(agentApi.listSessions).mockResolvedValue(two);
   render(<AgentPanel active />);
   await userEvent.click(await screen.findByRole('button', { name: 'End Grace' }));
+  expect(screen.getByRole('dialog', { name: 'End session' })).toHaveTextContent('Grace');
+  expect(screen.getByRole('button', { name: 'End session' })).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(agentApi.kill).not.toHaveBeenCalled();
+  expect(native).not.toHaveBeenCalled(); // native popups break typing in Electron
 });
 
 test('a seed asks which agent, then starts a session with it', async () => {

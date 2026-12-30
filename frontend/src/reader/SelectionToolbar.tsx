@@ -1,3 +1,4 @@
+import { CopyButton } from '../ui/CopyButton';
 import { HIGHLIGHT_COLORS, type HighlightColor } from './highlights';
 
 export function SelectionToolbar({
@@ -5,11 +6,14 @@ export function SelectionToolbar({
   onHighlight,
   onNote,
   onTag,
+  link,
 }: {
   rect: Pick<DOMRect, 'top' | 'left'>;
   onHighlight: (color: HighlightColor) => void;
   onNote: () => void;
   onTag: () => void;
+  /** Address of the selected place, for the copy button. */
+  link: string;
 }) {
   return (
     <div
@@ -43,6 +47,7 @@ export function SelectionToolbar({
       ))}
       <button aria-label="Add note" onClick={onNote}>✎</button>
       <button aria-label="Add tag" onClick={onTag}>#</button>
+      <CopyButton aria-label="Copy link" title="Copy link" text={link} done="✓" failed="✗">🔗</CopyButton>
     </div>
   );
 }

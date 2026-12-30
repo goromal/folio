@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, LOCKED_EVENT, type LeaseState } from '../api/client';
+import { useLiveRefresh } from '../api/useLiveRefresh';
 
 export function LeaseBanner() {
   const [state, setState] = useState<LeaseState | null>(null);
@@ -15,6 +16,7 @@ export function LeaseBanner() {
     window.addEventListener(LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(LOCKED_EVENT, onLocked);
   }, [refresh]);
+  useLiveRefresh(refresh);
 
   if (!state) return null;
 

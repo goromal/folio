@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
 
+from folio_backend.api_prefix import API_PREFIX
+from folio_backend.db import next_id
+
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -8,8 +11,9 @@ def _now():
 # ---- passages -------------------------------------------------------------
 def create_passage(conn, book_id, start_block, start_off, end_block, end_off):
     cur = conn.execute(
-        "INSERT INTO passages (book_id, start_block, start_off, end_block, end_off, created_at) "
-        "VALUES (?,?,?,?,?,?)",
+        "INSERT INTO passages "
+        "(id, book_id, start_block, start_off, end_block, end_off, created_at) "
+        f"VALUES ({next_id('passages')},?,?,?,?,?,?)",
         (book_id, start_block, start_off, end_block, end_off, _now()))
     conn.commit()
     return cur.lastrowid
@@ -271,7 +275,7 @@ def images_by_block(conn, book_id, chapter_id=None):
     out = {}
     for r in conn.execute(sql + " ORDER BY i.order_idx", params):
         out.setdefault(r["block_id"], []).append({
-            "src": f"/books/{book_id}/images/{r['id']}?v={r['crc']:08x}",
+            "src": f"{API_PREFIX}/books/{book_id}/images/{r['id']}?v={r['crc']:08x}",
             **{k: r[k] for k in ("width", "height", "css_width", "alt", "off")},
             "inline": bool(r["inline"])})
     return out

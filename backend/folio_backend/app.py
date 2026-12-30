@@ -14,9 +14,10 @@ from starlette.background import BackgroundTask
 from folio_backend import epub_images, formatting, ingest, search as search_mod, store
 from folio_backend import lease as lease_mod
 from folio_backend.lease import LeaseEnforcementMiddleware
+from folio_backend.api_prefix import ApiPrefixMiddleware
 from folio_backend.db import connect, init_db
 from folio_backend.models import (
-    BookOut, UploadOut, ChapterOut, BlockOut, SearchHit,
+    BookOut, UploadOut, ChapterOut, BlockOut, BlockPlaceOut, ConfigOut, SearchHit,
     PassageIn, PassageOut, HighlightIn, NoteIn, NoteUpdate, TagIn,
     LinkIn, SummaryIn, SummaryUpdate, FocusIn, PositionIn, PositionOut, ReadingActivityIn, LeaseHolderIn,
     ShelfIn, ShelfOut, BookShelvesIn, DeletionImpactOut,
@@ -41,6 +42,7 @@ def create_app(db_path, static_dir=None):
     enforce = is_hub or bool(os.environ.get("FOLIO_HUB_HOST"))
     if enforce:
         app.add_middleware(LeaseEnforcementMiddleware, db_path=db_path, machine=machine)
+    app.add_middleware(ApiPrefixMiddleware)  # last added = outermost
 
     def db():
         conn = connect(db_path)
@@ -52,6 +54,12 @@ def create_app(db_path, static_dir=None):
     @app.get("/health")
     def health():
         return {"status": "ok"}
+
+    @app.get("/config", response_model=ConfigOut)
+    def config():
+        """public_url: where links to this library should point (the hub's folio, ending in
+        a slash), so a link copied on any machine opens on all of them."""
+        return {"public_url": os.environ.get("FOLIO_PUBLIC_URL") or None}
 
     # ---- books ----
     def _with_upload(file, fn):
@@ -158,6 +166,15 @@ def create_app(db_path, static_dir=None):
         images = store.images_by_block(conn, book_id, chapter_id)
         return [dict(r, marks=json.loads(r["marks"] or "[]"), images=images.get(r["id"], []))
                 for r in rows]
+
+    @app.get("/blocks/{block_id}", response_model=BlockPlaceOut)
+    def get_block_place(block_id: int, conn=Depends(db)):
+        """Where a block is, to open a link that names only the block."""
+        row = conn.execute("SELECT id, book_id, chapter_id FROM blocks WHERE id = ?",
+                           (block_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "block not found")
+        return dict(row)
 
     @app.get("/books/{book_id}/images/{image_id}", response_class=Response)
     def get_image(book_id: int, image_id: int, conn=Depends(db)):

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LibraryScreen } from './LibraryScreen';
 import { titleMatches } from './DeleteBookDialog';
-import { api } from '../api/client';
+import { api, subscribeEvents } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -12,6 +12,7 @@ vi.mock('../api/client', () => ({
     listShelves: vi.fn(), createShelf: vi.fn(), renameShelf: vi.fn(),
     deleteShelf: vi.fn(), setBookShelves: vi.fn(),
   },
+  subscribeEvents: vi.fn(() => () => {}),
 }));
 
 const mocked = (f: unknown) => f as ReturnType<typeof vi.fn>;
@@ -222,4 +223,14 @@ test('renames the selected shelf', async () => {
   await userEvent.clear(input);
   await userEvent.type(input, 'Classics{Enter}');
   expect(api.renameShelf).toHaveBeenCalledWith(11, 'Classics');
+});
+
+test('a book added elsewhere appears without reopening the library', async () => {
+  render(<MemoryRouter><LibraryScreen /></MemoryRouter>);
+  await screen.findByRole('link', { name: 'Ethics' });
+  mocked(api.listBooks).mockResolvedValue([
+    { id: 9, title: 'Added elsewhere', author: null, created_at: '2026-03-01', last_read_at: null, shelf_ids: [] },
+  ]);
+  mocked(subscribeEvents).mock.calls.forEach(([cb]) => cb({ type: 'changed' }));
+  expect(await screen.findByRole('link', { name: 'Added elsewhere' })).toBeInTheDocument();
 });

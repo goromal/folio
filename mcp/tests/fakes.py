@@ -9,6 +9,9 @@ class FakeFolioClient:
         self.calls.append((_tool_name, kwargs))
         return self.canned.get(_tool_name, {"ok": _tool_name})
 
+    def public_url(self):
+        return self.canned.get("public_url")
+
     def list_books(self):
         return self._record("list_books")
 

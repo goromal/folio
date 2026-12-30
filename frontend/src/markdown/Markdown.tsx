@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { inAppHref } from '../links';
 import styles from './Markdown.module.css';
 
 /**
@@ -253,8 +254,13 @@ export function parseInline(text: string, keyPrefix = 'i'): ReactNode[] {
     if (ch === '[') {
       const m = /^\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/.exec(rest);
       if (m) {
+        const here = inAppHref(m[2]);
         push(
-          <a className={styles.link} href={m[2]} target="_blank" rel="noopener noreferrer">
+          <a
+            className={styles.link}
+            href={here ?? m[2]}
+            {...(here ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+          >
             {parseInline(m[1], `${keyPrefix}${key}l`)}
           </a>,
         );

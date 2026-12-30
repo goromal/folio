@@ -21,6 +21,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Config
+         * @description public_url: where links to this library should point (the hub's folio, ending in
+         *     a slash), so a link copied on any machine opens on all of them.
+         */
+        get: operations["config_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/books": {
         parameters: {
             query?: never;
@@ -138,6 +159,26 @@ export interface paths {
         };
         /** List Blocks */
         get: operations["list_blocks_books__book_id__blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Block Place
+         * @description Where a block is, to open a link that names only the block.
+         */
+        get: operations["get_block_place_blocks__block_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -648,6 +689,15 @@ export interface components {
              */
             images: components["schemas"]["ImageOut"][];
         };
+        /** BlockPlaceOut */
+        BlockPlaceOut: {
+            /** Id */
+            id: number;
+            /** Book Id */
+            book_id: number;
+            /** Chapter Id */
+            chapter_id: number | null;
+        };
         /** Body_refresh_formatting_books__book_id__formatting_post */
         Body_refresh_formatting_books__book_id__formatting_post: {
             /** File */
@@ -698,6 +748,11 @@ export interface components {
             parent_id?: number | null;
             /** First Block Id */
             first_block_id?: number | null;
+        };
+        /** ConfigOut */
+        ConfigOut: {
+            /** Public Url */
+            public_url: string | null;
         };
         /** DeletionImpactOut */
         DeletionImpactOut: {
@@ -942,6 +997,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    config_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigOut"];
                 };
             };
         };
@@ -1237,6 +1312,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_block_place_blocks__block_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPlaceOut"];
                 };
             };
             /** @description Validation Error */

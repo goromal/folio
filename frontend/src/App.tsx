@@ -4,6 +4,7 @@ import { ThemeProvider } from './theme/ThemeProvider';
 import { ThemeControls } from './theme/ThemeControls';
 import { LibraryScreen } from './library/LibraryScreen';
 import { ReaderShell } from './reader/ReaderShell';
+import { OpenLink } from './reader/OpenLink';
 import { NotesView } from './notesview/NotesView';
 import { GlobalNotesView } from './notesview/GlobalNotesView';
 import { LeaseBanner } from './lease/LeaseBanner';
@@ -67,6 +68,8 @@ export function App() {
                 <Route path="/book/:bookId" element={<ReaderShell onDiscuss={onDiscuss} />} />
                 <Route path="/notes" element={<GlobalNotesView />} />
                 <Route path="/book/:bookId/notes" element={<NotesView />} />
+                <Route path="/passage/:id" element={<OpenLink kind="passage" />} />
+                <Route path="/block/:id" element={<OpenLink kind="block" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </div>

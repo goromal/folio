@@ -14,6 +14,7 @@ from ebooklib import epub
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, PreformattedString
 
+from folio_backend.db import next_id
 from folio_backend.epub_images import Image, ImageFinder
 from folio_backend.epub_style import Style, StyleSheet
 
@@ -413,8 +414,8 @@ def insert_book(conn, parsed, data, source_hash):
             "VALUES (?,?,?,NULL)", (book_id, chapter.title, chap_order)).lastrowid
         for b in chapter.blocks:
             block_id = conn.execute(
-                "INSERT INTO blocks (book_id, chapter_id, order_idx, type, text, level, marks) "
-                "VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO blocks (id, book_id, chapter_id, order_idx, type, text, level, marks) "
+                f"VALUES ({next_id('blocks')},?,?,?,?,?,?,?)",
                 (book_id, chapter_id, order, b.kind, b.text, b.level,
                  _marks_json(b.text, b.marks))).lastrowid
             placed += [(block_id, b.text, p) for p in b.images]
@@ -452,8 +453,8 @@ def ingest_scriptures(conn, volume):
         chapter_id = ccur.lastrowid
         for verse in chapter["verses"]:
             conn.execute(
-                "INSERT INTO blocks (book_id, chapter_id, order_idx, type, text) "
-                "VALUES (?,?,?,?,?)",
+                "INSERT INTO blocks (id, book_id, chapter_id, order_idx, type, text) "
+                f"VALUES ({next_id('blocks')},?,?,?,?,?)",
                 (book_id, chapter_id, order, "para",
                  f'{verse["num"]} {verse["text"]}'))
             order += 1
