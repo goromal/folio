@@ -99,6 +99,22 @@ CREATE TABLE IF NOT EXISTS passages (
     created_at  TEXT NOT NULL
 );
 
+-- Links name passages and blocks by id, so an id must never be handed out twice: an old
+-- link would open something else. SQLite reuses the highest id once its row is deleted;
+-- this remembers the highest one ever deleted (see db.next_id).
+CREATE TABLE IF NOT EXISTS retired_ids (
+    kind   TEXT PRIMARY KEY, -- table name
+    max_id INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS passages_retire_id AFTER DELETE ON passages BEGIN
+  INSERT INTO retired_ids (kind, max_id) VALUES ('passages', old.id)
+  ON CONFLICT (kind) DO UPDATE SET max_id = max(max_id, excluded.max_id);
+END;
+CREATE TRIGGER IF NOT EXISTS blocks_retire_id AFTER DELETE ON blocks BEGIN
+  INSERT INTO retired_ids (kind, max_id) VALUES ('blocks', old.id)
+  ON CONFLICT (kind) DO UPDATE SET max_id = max(max_id, excluded.max_id);
+END;
+
 CREATE TABLE IF NOT EXISTS highlights (
     id         INTEGER PRIMARY KEY,
     passage_id INTEGER NOT NULL REFERENCES passages(id) ON DELETE CASCADE,

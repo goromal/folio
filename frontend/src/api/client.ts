@@ -100,6 +100,9 @@ function jsonInit(method: string, data: unknown): RequestInit {
 }
 
 export const api = {
+  getConfig: () => req<components['schemas']['ConfigOut']>('/config'),
+  /** Which book and chapter a block is in. */
+  getBlockPlace: (id: number) => req<components['schemas']['BlockPlaceOut']>(`/blocks/${id}`),
   listBooks: () => req<Book[]>('/books'),
   uploadBook: (file: File) => {
     const fd = new FormData();

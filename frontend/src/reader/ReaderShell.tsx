@@ -14,6 +14,7 @@ import { anchorToRange, type PassageAnchor } from './anchors';
 import { passageText } from './passageText';
 import { useTheme } from '../theme/ThemeProvider';
 import type { HighlightColor } from './highlights';
+import { usePublicUrl, webLink } from '../links';
 import { passageSeed, type AgentSeed } from '../agent/passageSeed';
 import styles from './ReaderShell.module.css';
 
@@ -23,6 +24,11 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
   const [searchParams] = useSearchParams();
   const focusBlockParam = searchParams.get('focus');
   const focusChapterParam = searchParams.get('ch');
+  // Set by links from outside the book (OpenLink): a look at a passage, which must not
+  // lose the reader's place, so the place moves only once they read on from there.
+  const visiting = searchParams.has('visit');
+  const passageParam = searchParams.get('passage');
+  const publicUrl = usePublicUrl();
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeChapter, setActiveChapter] = useState<number | null>(null);
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -44,7 +50,7 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
 
   const navigate = useNavigate();
   const paginatorRef = useRef<PaginatorHandle>(null);
-  const [pendingFocus, setPendingFocus] = useState<Focus | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<(Focus & { visit?: boolean }) | null>(null);
   const [flashBlock, setFlashBlock] = useState<number | null>(null);
 
   // Persisted reading position: restore on open, save (debounced) on move.
@@ -105,10 +111,18 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
     setActiveChapter(next.id);
   }, [chapters, activeChapter, loadedChapter, creditPage]);
 
+  // On connecting, the stream replays the last agent goto, which must not move the reader
+  // off the passage a link just opened.
+  const ignoreReplay = useRef(focusBlockParam != null);
+
   // Live events: focus drives view-follow.
   useEffect(() => {
     return subscribeEvents((e) => {
       if (e.type === 'focus') {
+        if (e.replay && ignoreReplay.current) {
+          ignoreReplay.current = false;
+          return;
+        }
         if (e.book_id !== id) {
           // Live-follow a real agent goto to another book, but ignore the stale
           // focus the stream replays on (re)connect -- otherwise opening any book
@@ -129,8 +143,9 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
       version: 0, book_id: id,
       chapter_id: focusChapterParam ? Number(focusChapterParam) : null,
       block_id: Number(focusBlockParam),
+      visit: visiting,
     });
-  }, [id, focusBlockParam, focusChapterParam]);
+  }, [id, focusBlockParam, focusChapterParam, visiting]);
 
   // Once the pending focus's chapter blocks are on screen, turn to the block.
   // A layout effect (not an rAF) so the jump is applied synchronously after the child
@@ -153,7 +168,7 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
       // session jumps: clicking a note/passage (?focus deep-link) and an agent moving the
       // reader via the MCP (SSE 'focus'). Saving the exact target (not the reportPageBlock
       // reading) avoids the restore race.
-      savePosition(target);
+      if (!pendingFocus.visit) savePosition(target);
     }
   }, [pendingFocus, blocks, loadedChapter]);
 
@@ -289,6 +304,11 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
     setOpenPassage(detail);
   }
 
+  // A link to a passage opens its notes too.
+  useEffect(() => {
+    if (passageParam) openPassageById(Number(passageParam)).catch((e) => setError(String(e)));
+  }, [passageParam]);
+
   // Agent edits, and those from other devices, show up in the page and the open panel.
   // The panel keeps its own drafts, so replacing its passage loses no typing.
   const openPassageId = useRef<number | null>(null);
@@ -389,6 +409,7 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
           onHighlight={highlight}
           onNote={() => void quickCreateAndOpen(selection.anchor)}
           onTag={() => void quickCreateAndOpen(selection.anchor)}
+          link={webLink(publicUrl, 'block', selection.anchor.start_block)}
         />
       )}
 
@@ -397,6 +418,7 @@ export function ReaderShell({ onDiscuss }: { onDiscuss?: (seed: AgentSeed) => vo
           passage={openPassage}
           links={openLinks}
           linkTargets={linkTargets}
+          publicUrl={publicUrl}
           onCreateLink={async (toId) => {
             await api.createLink(openPassage.id, toId);
             setOpenLinks(await api.getLinks(openPassage.id));

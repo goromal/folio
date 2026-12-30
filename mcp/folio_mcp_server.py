@@ -13,6 +13,7 @@ class FolioClient:
 
     def __init__(self, base_url):
         self.base_url = base_url.rstrip("/")
+        self._public_url = None
 
     def _request(self, method, endpoint, data=None):
         url = f"{self.base_url}{endpoint}"
@@ -28,6 +29,12 @@ class FolioClient:
             raise Exception(f"API Error {e.code}: {err}")
         except urllib.error.URLError as e:
             raise Exception(f"Network error connecting to {url}: {e.reason}")
+
+    def public_url(self):
+        """Base of the links people can open, or None if this folio has none."""
+        if self._public_url is None:
+            self._public_url = self._request("GET", "/config")["public_url"]
+        return self._public_url
 
     # read / navigate
     def list_books(self):
@@ -116,6 +123,21 @@ class FolioClient:
         return self._request("POST", f"/lease/release{'?discard=true' if discard else ''}")
 
 
+def link(client, kind, item_id):
+    """A URL that opens folio at a passage or block; None if it can't be made. A missing
+    link must never fail the call: a write has already happened by then."""
+    try:
+        base = client.public_url()
+    except Exception:
+        return None
+    return f"{base}#/{kind}/{item_id}" if base else None
+
+
+def with_url(client, result, kind, id_key="id"):
+    url = link(client, kind, result[id_key]) if id_key in result else None
+    return dict(result, url=url) if url else result
+
+
 def export_prepare(client, book_id, chapter_id=None):
     """Compose a book's study materials into a Notion-ready {title, markdown}."""
     books = client.list_books() or []
@@ -144,8 +166,10 @@ def export_prepare(client, book_id, chapter_id=None):
         for p in highlighted:
             tags = ", ".join(t["name"] for t in p.get("tags", []))
             suffix = f" _(tags: {tags})_" if tags else ""
+            url = link(client, "passage", p["id"])
+            name = f"[passage {p['id']}]({url})" if url else f"passage {p['id']}"
             lines.append(
-                f"- passage {p['id']} "
+                f"- {name} "
                 f"[{p['start_block']}:{p['start_off']}–"
                 f"{p['end_block']}:{p['end_off']}]{suffix}")
     return {"title": title, "markdown": "\n".join(lines)}
@@ -166,14 +190,15 @@ def handle_tool_call(client, name, args):
             return [{k: v for k, v in b.items() if k not in ("marks", "images")}
                     for b in client.get_blocks(args["book_id"], args.get("chapter_id"))]
         elif name == "folio_search":
-            return client.search(args["book_id"], args["query"],
+            hits = client.search(args["book_id"], args["query"],
                                  args.get("limit", 20))
+            return [with_url(client, h, "block", "block_id") for h in hits]
         elif name == "folio_get_passage":
-            return client.get_passage(args["passage_id"])
+            return with_url(client, client.get_passage(args["passage_id"]), "passage")
         elif name == "folio_create_passage":
-            return client.create_passage(
+            return with_url(client, client.create_passage(
                 args["book_id"], args["start_block"], args["start_off"],
-                args["end_block"], args["end_off"])
+                args["end_block"], args["end_off"]), "passage")
         elif name == "folio_add_note":
             return client.add_note(
                 args["body"], passage_id=args.get("passage_id"),
@@ -248,19 +273,23 @@ TOOLS = [
     {"name": "folio_search",
      "description": "Keyword-search a book's text (FTS5, AND semantics: prefer single "
                     "distinctive keywords — multi-word phrases often match nothing). "
-                    "Returns ranked block hits.",
+                    "Returns ranked block hits, each with a url that opens folio there.",
      "inputSchema": {"type": "object",
                      "properties": {"book_id": {"type": "integer"},
                                     "query": {"type": "string"},
                                     "limit": {"type": "integer"}},
                      "required": ["book_id", "query"]}},
     {"name": "folio_get_passage",
-     "description": "Get a passage with its highlights, notes, and tags.",
+     "description": "Get a passage with its highlights, notes, and tags, and the url that "
+                    "opens folio at it. Cite passages elsewhere (notes, wiki, tasks) with "
+                    "that url. For a block that is not in a passage, the same url ending "
+                    "in #/block/<block_id> works too.",
      "inputSchema": {"type": "object",
                      "properties": {"passage_id": {"type": "integer"}},
                      "required": ["passage_id"]}},
     {"name": "folio_create_passage",
-     "description": "Mark a passage by (block_id, offset) start/end anchors.",
+     "description": "Mark a passage by (block_id, offset) start/end anchors. Returns it "
+                    "with the url that opens folio at it.",
      "inputSchema": {"type": "object",
                      "properties": {"book_id": {"type": "integer"},
                                     "start_block": {"type": "integer"},

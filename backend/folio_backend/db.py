@@ -26,6 +26,12 @@ _ADDED_COLUMNS = (("blocks", "level", "INTEGER"), ("blocks", "marks", "TEXT"),
                   ("book_sources", "version", "INTEGER NOT NULL DEFAULT 1"))
 
 
+def next_id(table):
+    """SQL for an id `table` has never used, for the tables whose ids appear in links."""
+    return (f"(SELECT 1 + max(ifnull((SELECT max(id) FROM {table}), 0), "
+            f"ifnull((SELECT max_id FROM retired_ids WHERE kind = '{table}'), 0)))")
+
+
 def init_db(conn):
     """Create or upgrade the schema. Safe to run on any folio database."""
     conn.executescript(SCHEMA_PATH.read_text())

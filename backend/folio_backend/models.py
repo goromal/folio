@@ -63,6 +63,16 @@ class BlockOut(BaseModel):
     images: list[ImageOut] = []
 
 
+class BlockPlaceOut(BaseModel):
+    id: int
+    book_id: int
+    chapter_id: Optional[int]
+
+
+class ConfigOut(BaseModel):
+    public_url: Optional[str]
+
+
 class SearchHit(BaseModel):
     block_id: int
     book_id: int

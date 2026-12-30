@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from folio_backend.api_prefix import API_PREFIX
+from folio_backend.db import next_id
 
 
 def _now():
@@ -10,8 +11,9 @@ def _now():
 # ---- passages -------------------------------------------------------------
 def create_passage(conn, book_id, start_block, start_off, end_block, end_off):
     cur = conn.execute(
-        "INSERT INTO passages (book_id, start_block, start_off, end_block, end_off, created_at) "
-        "VALUES (?,?,?,?,?,?)",
+        "INSERT INTO passages "
+        "(id, book_id, start_block, start_off, end_block, end_off, created_at) "
+        f"VALUES ({next_id('passages')},?,?,?,?,?,?)",
         (book_id, start_block, start_off, end_block, end_off, _now()))
     conn.commit()
     return cur.lastrowid

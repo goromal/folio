@@ -84,3 +84,12 @@ test('preserves single newlines as line breaks', () => {
   const { container } = render(<Markdown>{'line one\nline two'}</Markdown>);
   expect(container.querySelectorAll('br')).toHaveLength(1);
 });
+
+test('links into folio open in place, others in a new tab', () => {
+  render(<Markdown>{'[a](https://ats.local/folio/#/passage/5) [b](folio://block/9) [c](https://x.org/folio/#/book/1)'}</Markdown>);
+  const link = (name: string) => screen.getByRole('link', { name });
+  expect(link('a')).toHaveAttribute('href', '#/passage/5');
+  expect(link('a')).not.toHaveAttribute('target');
+  expect(link('b')).toHaveAttribute('href', '#/block/9');
+  expect(link('c')).toHaveAttribute('target', '_blank');
+});

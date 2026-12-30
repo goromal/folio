@@ -20,6 +20,7 @@ function setup() {
   };
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage}
       links={[{ id: 3, from_passage: 5, to_passage: 8, note: null }]}
       linkTargets={[{ id: 8, preview: 'the categorical imperative' }]}
@@ -81,6 +82,7 @@ test('shows a link with its target preview and can remove it', async () => {
 test('the panel lists only this passage\'s links; candidates appear only in the picker', async () => {
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage}
       links={[{ id: 3, from_passage: 5, to_passage: 8, note: null }]}
       linkTargets={[
@@ -113,6 +115,7 @@ test('the link picker filters, creates a link, and closes', async () => {
 test('the link picker also filters by chapter title', async () => {
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage}
       links={[]}
       linkTargets={[
@@ -135,6 +138,7 @@ test('picking a candidate calls onCreateLink', async () => {
   const onCreateLink = vi.fn();
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage}
       links={[]}
       linkTargets={[
@@ -157,6 +161,7 @@ test('shows the other end when this passage is the link target (bidirectional)',
   // passage.id === 5; the link is 8 -> 5, so the panel should show passage 8.
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage}
       links={[{ id: 4, from_passage: 8, to_passage: 5, note: null }]}
       linkTargets={[{ id: 8, preview: 'the categorical imperative' }]}
@@ -179,6 +184,7 @@ test('offers an agent session only when the host supports it', async () => {
   const onDiscuss = vi.fn();
   render(
     <PassagePanel
+      publicUrl="https://hub/folio/"
       passage={passage} links={[]} linkTargets={[]} onDiscuss={onDiscuss}
       onAddNote={vi.fn()} onEditNote={vi.fn()} onAddTag={vi.fn()} onRemoveTag={vi.fn()}
       onDelete={vi.fn()} onClose={vi.fn()} onCreateLink={vi.fn()} onRemoveLink={vi.fn()}
@@ -186,4 +192,14 @@ test('offers an agent session only when the host supports it', async () => {
   );
   await userEvent.click(screen.getByRole('button', { name: 'Discuss with agent' }));
   expect(onDiscuss).toHaveBeenCalled();
+});
+
+test('copies web and app links to the passage', async () => {
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole('button', { name: 'Copy link' }));
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe('https://hub/folio/#/passage/5');
+  await user.click(screen.getByRole('button', { name: 'Copy app link' }));
+  expect(await navigator.clipboard.readText()).toBe('folio://passage/5');
 });

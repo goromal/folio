@@ -34,6 +34,9 @@
 }
 .close:hover { color: var(--fg); }
 
+.copyLinks { display: flex; gap: 0.5rem; }
+.copyLinks > * { flex: 1; }
+
 .section { display: flex; flex-direction: column; gap: 0.4rem; }
 .heading {
   margin: 0.5rem 0 0;

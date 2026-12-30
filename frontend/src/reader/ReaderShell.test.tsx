@@ -38,6 +38,7 @@ vi.mock('../api/client', () => ({
     getLastPosition: vi.fn(() => Promise.resolve(null)),
     savePosition: vi.fn(() => Promise.resolve()),
     recordReading: vi.fn(() => Promise.resolve()),
+    getConfig: vi.fn(() => Promise.resolve({ public_url: null })),
   },
   subscribeEvents: vi.fn(() => () => {}),
 }));
@@ -307,4 +308,35 @@ test('saves work when the first chapter is empty (titlepage) — gate still open
     () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 2, block_id: 20 }),
     { timeout: 1500 },
   );
+});
+
+const linked = {
+  id: 3, book_id: 7, start_block: 20, start_off: 0, end_block: 20, end_off: 6,
+  chapter_id: 2, preview: 'Second', link_count: 0, highlights: [], tags: [],
+  notes: [{ id: 1, body: 'My linked note' }],
+};
+
+test('an outside link opens the passage and its notes, and keeps the saved place until a page turn', async () => {
+  (api.getPassage as ReturnType<typeof vi.fn>).mockResolvedValue(linked);
+  render(inApp(['/book/7?focus=20&ch=2&visit=1&passage=3']));
+  await screen.findByText('Second chapter.');
+  expect(await screen.findByText('My linked note')).toBeInTheDocument();
+  expect(goToBlock).toHaveBeenCalledWith(20);
+  await act(() => new Promise((r) => setTimeout(r, 700))); // past the save delay
+  expect(api.savePosition).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText('test-page-turn'));
+  await waitFor(
+    () => expect(api.savePosition).toHaveBeenCalledWith(7, { chapter_id: 2, block_id: 42 }),
+    { timeout: 1500 },
+  );
+});
+
+test('a replayed agent goto does not pull the reader off a linked passage', async () => {
+  render(inApp(['/book/7?focus=20&ch=2&visit=1']));
+  act(() => broadcast({ type: 'focus', version: 4, book_id: 7, chapter_id: 1, block_id: 10, replay: true }));
+  await screen.findByText('Second chapter.');
+  expect(goToBlock).not.toHaveBeenCalledWith(10);
+  // A live one still does.
+  act(() => broadcast({ type: 'focus', version: 5, book_id: 7, chapter_id: 1, block_id: 10 }));
+  await waitFor(() => expect(goToBlock).toHaveBeenCalledWith(10));
 });
